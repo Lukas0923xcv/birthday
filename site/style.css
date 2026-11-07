@@ -457,34 +457,12 @@ body::before {
 .letter-body:empty { display: none; }
 .letter-body p:first-child { margin-top: 1.4rem; }
 
-/* Fold creases that fade as the paper opens */
-.letter-paper::before,
-.letter-paper::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 8px;
-  pointer-events: none;
-  opacity: 0.5;
-  background: linear-gradient(180deg, rgba(120, 100, 80, 0) 0%, rgba(120, 100, 80, 0.14) 50%, rgba(120, 100, 80, 0) 100%);
-}
-.letter-paper::before { top: calc(33.3% - 4px); }
-.letter-paper::after  { top: calc(66.6% - 4px); }
-
 .letter.open .letter-paper { animation: unfold 1s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
-.letter.open .letter-paper::before,
-.letter.open .letter-paper::after { animation: crease 1.6s ease-out 0.6s both; }
 
 @keyframes unfold {
   0%   { clip-path: inset(33.3% 0 33.3% 0); transform: translateY(18%) scaleY(0.98); opacity: 0.4; }
   45%  { clip-path: inset(0 0 33.3% 0); opacity: 1; }
   100% { clip-path: inset(0 0 0 0); transform: none; opacity: 1; }
-}
-
-@keyframes crease {
-  from { opacity: 0.6; }
-  to   { opacity: 0.25; }
 }
 
 .letter-body p {
@@ -798,8 +776,6 @@ body::before {
   .envelope-screen.show .envelope,
   .envelope-screen.open .env-flap,
   .letter.open .letter-paper,
-  .letter.open .letter-paper::before,
-  .letter.open .letter-paper::after,
   .ps-note,
   .wish,
   .wish-done { animation: none !important; }
