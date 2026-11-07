@@ -375,7 +375,12 @@
   // True when the last activation came from the keyboard (only then do we
   // move focus programmatically, so taps never leave focus rings behind).
   let keyboardMode = false;
-  document.addEventListener('keydown', () => { keyboardMode = true; }, true);
+  // Typing a wish on the phone's on-screen keyboard is not keyboard navigation.
+  document.addEventListener('keydown', (ev) => {
+    const t = ev.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    keyboardMode = true;
+  }, true);
   document.addEventListener('pointerdown', () => { keyboardMode = false; }, true);
 
   function randomizeFlicker(c) {

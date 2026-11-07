@@ -153,7 +153,8 @@ async function finalChecks(page, problems, label) {
         await page.locator('#wish-open').scrollIntoViewIfNeeded();
         await page.locator('#wish-open').tap();
         check(await page.locator('#wish').isVisible(), 'wish screen opens');
-        await page.locator('#wish-input').fill('Einmal Polarlichter sehen');
+        await page.locator('#wish-input').tap();
+        await page.keyboard.type('Einmal Polarlichter sehen'); // like typing on the phone keyboard
         await page.waitForTimeout(400);
         await page.screenshot({ path: path.join(OUT, 'wish.png') });
         await page.locator('#wish-candle').tap();
@@ -162,6 +163,7 @@ async function finalChecks(page, problems, label) {
         await page.screenshot({ path: path.join(OUT, 'wish-rise.png') });
         await page.waitForSelector('#wish-done', { state: 'visible', timeout: 3000 });
         check(true, 'wish: "Möge er in Erfüllung gehen."');
+        check(await page.evaluate(() => document.activeElement.id !== 'wish-back'), 'no focus frame on "Zurück zum Brief" after typing a wish');
         await page.locator('#wish-back').tap();
         check(await page.locator('#wish').isHidden() && await page.locator('#letter').isVisible(), 'back to the letter');
       }
