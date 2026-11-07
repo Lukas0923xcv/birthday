@@ -507,6 +507,252 @@ body::before {
 .again:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 
 
+/* ---------- Ambient light (dims with the last flame, warms with the confetti) ---------- */
+
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(80% 60% at 50% 45%, rgba(20, 30, 24, 0.18) 0%, rgba(20, 30, 24, 0.38) 100%);
+  transition: opacity 0.6s ease;
+}
+
+.ambient.dim { opacity: 1; }
+
+.ambient.warm {
+  opacity: 1;
+  background: radial-gradient(70% 55% at 50% 42%, rgba(255, 214, 150, 0.32) 0%, rgba(255, 214, 150, 0) 100%);
+  transition: opacity 1.2s ease;
+}
+
+/* ---------- Letter extras ---------- */
+
+.letter-flower {
+  position: absolute;
+  top: -1.6rem;
+  right: 0.4rem;
+  width: 5.6rem;
+  height: auto;
+  transform: rotate(18deg);
+  opacity: 0.92;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgba(51, 68, 58, 0.12));
+}
+
+.signature-img {
+  display: inline-block;
+  max-width: 11rem;
+  max-height: 4.2rem;
+  width: auto;
+  height: auto;
+  vertical-align: middle;
+  /* Turn a photo of a signature on white paper into "ink" on the letter. */
+  filter: grayscale(1) contrast(1.9) brightness(1.12);
+  mix-blend-mode: multiply;
+}
+
+.ps { margin: -0.4rem 0 1.2rem; text-align: right; }
+
+.ps-tab {
+  appearance: none;
+  border: 1px solid var(--paper-line);
+  border-radius: 2px;
+  padding: 0.4rem 0.75rem;
+  min-height: 36px;
+  background: #fbf6ec;
+  box-shadow: 0 2px 4px rgba(51, 68, 58, 0.1);
+  font-family: var(--script);
+  font-weight: 500;
+  font-size: 1.15rem;
+  line-height: 1;
+  color: var(--rose-deep);
+  cursor: pointer;
+  transform: rotate(-3deg);
+  touch-action: manipulation;
+}
+
+.ps-tab:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+.ps-note {
+  margin-top: 0.6rem;
+  padding: 0.9rem 1rem;
+  background: #fbf6ec;
+  border: 1px solid var(--paper-line);
+  box-shadow: 0 3px 8px rgba(51, 68, 58, 0.12);
+  text-align: left;
+  transform: rotate(-1deg);
+  transform-origin: 100% 0;
+  animation: ps-unfold 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+
+.ps-note p { margin: 0; font-size: 1.15rem; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.ps-label { font-family: var(--script); color: var(--rose-deep); font-size: 1.25rem; }
+
+@keyframes ps-unfold {
+  from { clip-path: inset(0 0 100% 0); opacity: 0.3; }
+  to   { clip-path: inset(0 0 0 0); opacity: 1; }
+}
+
+.letter-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.wish-open {
+  appearance: none;
+  border: 1px solid var(--rose-deep);
+  border-radius: 999px;
+  padding: 0.7rem 1.3rem;
+  min-height: 44px;
+  background: none;
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: 0.65rem;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  text-transform: uppercase;
+  color: var(--rose-deep);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.wish-open:hover { background: var(--rose-deep); color: var(--paper); }
+.wish-open:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+/* ---------- Wish candle ---------- */
+
+.wish {
+  position: fixed;
+  inset: 0;
+  z-index: 38;
+  display: flex;
+  overflow-y: auto;
+  padding: max(2rem, env(safe-area-inset-top)) 1.5rem max(2rem, env(safe-area-inset-bottom));
+  background: var(--sage-2);
+  background-image: radial-gradient(90% 60% at 50% 45%, var(--sage-1) 0%, var(--sage-2) 60%, var(--sage-3) 100%);
+  animation: fade-in 0.5s ease both;
+}
+
+.wish::before {
+  content: "";
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: max(14px, env(safe-area-inset-left));
+  border: 1px solid rgba(54, 68, 58, 0.22);
+  pointer-events: none;
+}
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+.wish-inner {
+  position: relative;
+  width: min(100%, 22rem);
+  margin: auto;
+  text-align: center;
+}
+
+.wish-title {
+  margin: 0.9rem 0 0.8rem;
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(2rem, 9vw, 2.6rem);
+  line-height: 1.05;
+}
+
+.wish-label {
+  display: block;
+  margin: 0 0 0.9rem;
+  font-size: 1.15rem;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.wish-input {
+  width: 100%;
+  padding: 0.5rem 0.2rem;
+  border: 0;
+  border-bottom: 1px solid rgba(54, 68, 58, 0.45);
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 1.35rem;
+  color: var(--ink);
+  text-align: center;
+  outline: none;
+  transition: opacity 0.4s ease;
+}
+
+.wish-input::placeholder { color: rgba(54, 68, 58, 0.45); }
+.wish-input:focus { border-bottom-color: var(--ink); }
+
+.wish-candle {
+  display: block;
+  width: 5rem;
+  margin: 1.4rem auto 0.4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.wish-candle svg { display: block; width: 100%; height: auto; overflow: visible; }
+.wish-candle:focus-visible { outline: 2px dashed var(--ink); outline-offset: 4px; }
+.wish-candle.out .flame { opacity: 0; transform: scale(0.2); }
+.wish-candle.out .glow { opacity: 0; animation: none; }
+.wish-candle.out { cursor: default; }
+
+.wish-hint {
+  margin: 0;
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: 0.6875rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  transition: opacity 0.4s ease;
+}
+
+.wish-echo {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0;
+  font-style: italic;
+  font-size: 1.35rem;
+  color: var(--ink);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.wish-echo.rise { animation: rise 2.6s ease-out forwards; }
+
+@keyframes rise {
+  0%   { opacity: 0.95; transform: translateY(0); filter: blur(0); letter-spacing: 0; }
+  100% { opacity: 0; transform: translateY(-9rem); filter: blur(6px); letter-spacing: 0.25em; }
+}
+
+.wish-done {
+  margin: 1.2rem 0 0.4rem;
+  font-family: var(--script);
+  font-weight: 500;
+  font-size: 1.7rem;
+  color: var(--rose-deep);
+  animation: fade-in 1s ease both;
+}
+
+.wish.blown .wish-hint,
+.wish.blown .wish-label { opacity: 0; }
+.wish.blown .wish-input { opacity: 0; pointer-events: none; }
+
 /* ---------- Reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -522,7 +768,12 @@ body::before {
   .envelope-screen.open .env-flap,
   .letter.open .letter-paper,
   .letter.open .letter-paper::before,
-  .letter.open .letter-paper::after { animation: none !important; }
+  .letter.open .letter-paper::after,
+  .ps-note,
+  .wish,
+  .wish-done { animation: none !important; }
+  .ambient { display: none; }
+  .wish-echo.rise { animation: none !important; opacity: 0; }
   .env-letter,
   .env-seal,
   .env-to,

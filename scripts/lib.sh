@@ -8,6 +8,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SITE_SRC="$REPO_DIR/site"
 SITE_ENV="${SITE_ENV:-$REPO_DIR/site.env}"
 LETTER_FILE="${LETTER_FILE:-$(dirname "$SITE_ENV")/letter.txt}"
+CONFIG_DIR="$(dirname "$SITE_ENV")"
 WEB_ROOT="${WEB_ROOT:-/var/www/birthday}"
 
 NPM_IP="10.0.100.10"
@@ -25,7 +26,7 @@ has_systemd() { [[ -d /run/systemd/system ]]; }
 # Parse site.env without executing it. Accepts KEY=value, KEY="value", KEY='value'.
 load_config() {
   [[ -f "$SITE_ENV" ]] || die "Config not found: $SITE_ENV (copy site.env.example to site.env and edit it)."
-  HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN=""
+  HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS=""
   local line key val n=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
@@ -40,7 +41,7 @@ load_config() {
       val="${val:1:${#val}-2}"
     fi
     case "$key" in
-      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN) printf -v "$key" '%s' "$val" ;;
+      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS) printf -v "$key" '%s' "$val" ;;
       *) warn "$SITE_ENV:$n: unknown key $key (ignored)" ;;
     esac
   done < "$SITE_ENV"
@@ -67,8 +68,16 @@ sub esc {
   return $s;
 }
 BEGIN {
-  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION);
+  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION PS);
   $v{MESSAGE} =~ s/\\n/<br>/g;   # a literal \n in site.env becomes a line break
+  $v{PS} =~ s/\\n/<br>/g;
+  $v{PS_HIDDEN} = length($v{PS}) ? '' : ' hidden';
+
+  # Signature: handwritten image if one was provided, otherwise the name in script.
+  my $sig = $ENV{B_SIGNATURE_FILE} // '';
+  $v{SIGNATURE} = $sig
+    ? qq{<img class="signature-img" src="/$sig?v=$v{VERSION}" alt="– $v{YOUR_NAME}">}
+    : "– $v{YOUR_NAME}";
 
   # Optional long letter (letter.txt): blank line = new paragraph, newline = <br>.
   my $l = $ENV{B_LETTER} // '';
@@ -77,7 +86,7 @@ BEGIN {
   my @paras = grep { length } map { my $p = $_; $p =~ s/^\s+|\s+$//g; $p } split /\n[ \t]*\n/, $l;
   $v{LETTER} = join "\n        ", map { my $p = esc($_); $p =~ s/\n/<br>/g; "<p>$p</p>" } @paras;
 }
-s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER)__/$v{$1}/g;
+s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE)__/$v{$1}/g;
 PERL
 
 # build_site OUT_DIR  -> writes the finished site into OUT_DIR, sets VERSION.
@@ -88,24 +97,36 @@ build_site() {
   load_config
 
   local f
-  for f in index.html style.css app.js favicon.svg og.svg; do
+  for f in index.html style.css app.js favicon.svg og.svg flower.svg; do
     [[ -f "$SITE_SRC/$f" ]] || die "Missing $SITE_SRC/$f"
   done
   compgen -G "$SITE_SRC/fonts/*.woff2" >/dev/null || die "Missing fonts in $SITE_SRC/fonts"
+
+  # Optional handwritten signature: signature.png/.jpg/.jpeg/.webp next to site.env.
+  local sig_src="" sig_name="" ext
+  for ext in png jpg jpeg webp; do
+    if [[ -f "$CONFIG_DIR/signature.$ext" ]]; then sig_src="$CONFIG_DIR/signature.$ext"; sig_name="signature.$ext"; break; fi
+  done
+  if [[ -n "$sig_src" ]]; then
+    (( $(stat -c %s "$sig_src") <= 3000000 )) || die "$sig_src is larger than 3 MB, please shrink it."
+    log "Using handwritten signature $sig_src"
+  fi
 
   # Version = UTC timestamp + short hash of sources and config.
   # Changes on every install/update, so browsers always fetch the matching app.js/style.css.
   local hash
   hash="$(
-    { cat "$SITE_SRC"/index.html "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/og.svg "$SITE_SRC"/favicon.svg "$SITE_SRC"/fonts/*.woff2
-      printf '%s\0' "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN"
-      if [[ -f "$LETTER_FILE" ]]; then cat "$LETTER_FILE"; fi; } | sha256sum | cut -c1-8
+    { cat "$SITE_SRC"/index.html "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/og.svg "$SITE_SRC"/favicon.svg "$SITE_SRC"/flower.svg "$SITE_SRC"/fonts/*.woff2
+      printf '%s\0' "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN" "$PS"
+      if [[ -f "$LETTER_FILE" ]]; then cat "$LETTER_FILE"; fi
+      if [[ -n "$sig_src" ]]; then cat "$sig_src"; fi; } | sha256sum | cut -c1-8
   )"
   VERSION="$(date -u +%Y%m%d%H%M%S)-$hash"
 
   rm -rf "$out"
   mkdir -p "$out"
-  cp "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/favicon.svg "$SITE_SRC"/og.svg "$out"/
+  cp "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/favicon.svg "$SITE_SRC"/og.svg "$SITE_SRC"/flower.svg "$out"/
+  if [[ -n "$sig_src" ]]; then cp "$sig_src" "$out/$sig_name"; fi
   mkdir -p "$out/fonts"
   cp "$SITE_SRC"/fonts/*.woff2 "$out/fonts/"
 
@@ -116,10 +137,10 @@ build_site() {
   fi
 
   B_HER_NAME="$HER_NAME" B_YOUR_NAME="$YOUR_NAME" B_MESSAGE="$MESSAGE" \
-  B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" B_LETTER="$letter" \
+  B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" B_LETTER="$letter" B_PS="$PS" B_SIGNATURE_FILE="$sig_name" \
     perl -pe "$SUBST_PERL" "$SITE_SRC/index.html" > "$out/index.html"
 
-  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER)__' "$out/index.html"; then
+  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE)__' "$out/index.html"; then
     die "Placeholder left in index.html after substitution."
   fi
 

@@ -108,6 +108,8 @@ async function finalChecks(page, problems, label) {
       return [...document.fonts].filter((f) => f.status === 'loaded').length;
     });
     check(fonts === 5, `all 5 self-hosted fonts load (${fonts})`);
+    const greet = (await page.textContent('#greeting')).trim();
+    check(/^(Guten Morgen|Schönen Tag|Schönen Abend|Gute Nacht) · für dich$/.test(greet), `greeting "${greet}"`);
 
     const hitBox = await page.locator('.hit').first().boundingBox();
     console.log(`       tap target ~${Math.round(hitBox.width)}x${Math.round(hitBox.height)} css px`);
@@ -117,17 +119,49 @@ async function finalChecks(page, problems, label) {
     for (let round = 1; round <= 2; round++) {
       const n = await blowAllByTap(page);
       check((await page.locator('.candle.out').count()) === n, `round ${round}: all ${n} candles out`);
+      check(await page.locator('#ambient').evaluate((a) => a.classList.contains('dim') || a.classList.contains('warm')), `round ${round}: light dims / warms`);
       await envelopeToLetter(page, `round ${round}`);
       if (round === 1) {
         await page.waitForTimeout(1200);
         await page.screenshot({ path: path.join(OUT, 'letter.png') });
         console.log(`       letter.txt paragraphs: ${await page.locator('.letter-body p').count()}`);
+        check(await page.locator('.letter-flower').evaluate((i) => i.complete && i.naturalWidth > 0), 'pressed flower shown');
+        if (await page.locator('.signature-img').count()) {
+          check(await page.locator('.signature-img').evaluate((i) => i.complete && i.naturalWidth > 0), 'handwritten signature image loads');
+        } else {
+          console.log('       (no signature image: name in script)');
+        }
+        if (await page.locator('#ps-tab').isVisible()) {
+          await page.locator('#ps-tab').tap();
+          check(await page.locator('#ps-note').isVisible(), 'P.S. unfolds');
+          await page.waitForTimeout(700);
+          await page.locator('#ps-note').scrollIntoViewIfNeeded();
+          await page.screenshot({ path: path.join(OUT, 'letter-ps.png') });
+        } else {
+          console.log('       (no PS set: P.S. hidden)');
+        }
+        // wish candle
+        await page.locator('#wish-open').scrollIntoViewIfNeeded();
+        await page.locator('#wish-open').tap();
+        check(await page.locator('#wish').isVisible(), 'wish screen opens');
+        await page.locator('#wish-input').fill('Einmal Polarlichter sehen');
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: path.join(OUT, 'wish.png') });
+        await page.locator('#wish-candle').tap();
+        check(await page.locator('#wish-candle').evaluate((b) => b.classList.contains('out')), 'wish candle blown out');
+        await page.waitForTimeout(700);
+        await page.screenshot({ path: path.join(OUT, 'wish-rise.png') });
+        await page.waitForSelector('#wish-done', { state: 'visible', timeout: 3000 });
+        check(true, 'wish: "Möge er in Erfüllung gehen."');
+        await page.locator('#wish-back').tap();
+        check(await page.locator('#wish').isHidden() && await page.locator('#letter').isVisible(), 'back to the letter');
       }
       await page.waitForSelector('#confetti', { state: 'hidden', timeout: 5000 });
       await page.locator('#again').tap();
       await page.waitForTimeout(150);
       check((await page.locator('.candle.out').count()) === 0, `round ${round}: "Nochmal anzünden" relit all candles`);
       check(await page.locator('#letter').isHidden(), `round ${round}: letter closed`);
+      check(await page.locator('#ambient').evaluate((a) => !a.classList.contains('dim') && !a.classList.contains('warm')), `round ${round}: light back to normal`);
       check((await page.locator('.hit[tabindex="0"]').count()) === n, `round ${round}: all tap targets active again`);
     }
     await finalChecks(page, problems, 'touch');
@@ -158,7 +192,9 @@ async function finalChecks(page, problems, label) {
     check((await page.locator('.candle.out').count()) === n, 'all candles out via keyboard');
     await envelopeToLetter(page, 'keyboard', { keyboard: true });
     await page.waitForTimeout(200);
-    await page.keyboard.press('Tab');
+    for (let k = 0; k < 6 && !(await page.evaluate(() => document.activeElement.id === 'again')); k++) {
+      await page.keyboard.press('Tab');
+    }
     check(await page.evaluate(() => document.activeElement.id === 'again'), 'Tab reaches "Nochmal anzünden"');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(100);

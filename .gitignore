@@ -1,6 +1,10 @@
 # Personal config — never commit
 site.env
 letter.txt
+signature.png
+signature.jpg
+signature.jpeg
+signature.webp
 *.env
 !site.env.example
 

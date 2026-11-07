@@ -33,8 +33,10 @@
 </head>
 <body data-candles="__CANDLES__">
 
+  <div class="ambient" id="ambient" aria-hidden="true"></div>
+
   <main class="stage">
-    <p class="kicker">Für dich</p>
+    <p class="kicker" id="greeting">Für dich</p>
     <h1 class="title">Wünsch dir etwas.</h1>
     <div class="cake" id="cake"></div>
     <p class="status" id="status" aria-live="polite">Tippe auf jede Flamme</p>
@@ -63,14 +65,53 @@
   <!-- … and inside is the letter. -->
   <section class="letter" id="letter" role="dialog" aria-labelledby="letter-title" hidden>
     <article class="letter-paper" id="letter-paper" tabindex="-1">
+      <img class="letter-flower" src="/flower.svg?v=__VERSION__" alt="" width="120" height="150">
       <p class="kicker">Zum Geburtstag</p>
       <h2 class="letter-title" id="letter-title">Alles Gute, __HER_NAME__! 🎉</h2>
       <div class="rule" aria-hidden="true"></div>
       <p class="letter-message">__MESSAGE__</p>
       <div class="letter-body">__LETTER__</div>
-      <p class="letter-signature">– __YOUR_NAME__</p>
-      <button type="button" class="again" id="again">Nochmal anzünden</button>
+      <p class="letter-signature">__SIGNATURE__</p>
+      <div class="ps"__PS_HIDDEN__>
+        <button type="button" class="ps-tab" id="ps-tab" aria-expanded="false" aria-controls="ps-note">P.S.</button>
+        <div class="ps-note" id="ps-note" hidden><p><span class="ps-label">P.S.</span> __PS__</p></div>
+      </div>
+      <div class="letter-actions">
+        <button type="button" class="wish-open" id="wish-open">Eine Kerze für deinen Wunsch</button>
+        <button type="button" class="again" id="again">Nochmal anzünden</button>
+      </div>
     </article>
+  </section>
+
+  <!-- One last candle for her own wish. Nothing is sent anywhere. -->
+  <section class="wish" id="wish" role="dialog" aria-labelledby="wish-title" hidden>
+    <div class="wish-inner">
+      <p class="kicker">Ein Wunsch</p>
+      <h2 class="wish-title" id="wish-title">Was wünschst du dir?</h2>
+      <label class="wish-label" for="wish-input">Schreib ihn auf – er bleibt hier, niemand liest ihn.</label>
+      <input class="wish-input" id="wish-input" type="text" maxlength="120" autocomplete="off" autocapitalize="sentences" spellcheck="false" placeholder="Ich wünsche mir …">
+      <button type="button" class="wish-candle" id="wish-candle" aria-label="Kerze auspusten">
+        <svg viewBox="0 0 60 150" aria-hidden="true" focusable="false">
+          <circle class="glow" cx="30" cy="30" r="22" fill="url(#wishGlow)"/>
+          <defs>
+            <radialGradient id="wishGlow"><stop offset="0" stop-color="#f7d58e" stop-opacity=".8"/><stop offset="1" stop-color="#f7d58e" stop-opacity="0"/></radialGradient>
+            <linearGradient id="wishWax" x1="0" x2="1"><stop offset="0" stop-color="#fffaf2"/><stop offset=".6" stop-color="#f6ecdf"/><stop offset="1" stop-color="#e3d4c2"/></linearGradient>
+          </defs>
+          <ellipse cx="30" cy="146" rx="22" ry="3.5" fill="#33443a" opacity=".15"/>
+          <rect x="22" y="58" width="16" height="88" rx="3" fill="url(#wishWax)"/>
+          <ellipse cx="30" cy="58" rx="8" ry="2" fill="#fffaf3"/>
+          <line class="wick" x1="30" y1="58" x2="30" y2="49"/>
+          <g class="flame"><g class="flame-inner">
+            <path class="flame-outer" d="M30,18 C38,30 39,40 30,48 C21,40 22,30 30,18 Z"/>
+            <path class="flame-core" d="M30,32 C34,38 34.5,43 30,47 C25.5,43 26,38 30,32 Z"/>
+          </g></g>
+        </svg>
+      </button>
+      <p class="wish-hint" id="wish-hint">Dann puste die Kerze aus.</p>
+      <p class="wish-echo" id="wish-echo" aria-hidden="true"></p>
+      <p class="wish-done" id="wish-done" aria-live="polite" hidden>Möge er in Erfüllung gehen.</p>
+      <button type="button" class="again wish-back" id="wish-back">Zurück zum Brief</button>
+    </div>
   </section>
 </body>
 </html>

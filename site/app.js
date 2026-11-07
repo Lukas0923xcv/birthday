@@ -42,6 +42,17 @@
   const envButton = document.getElementById('envelope');
   const letterEl = document.getElementById('letter');
   const letterPaper = document.getElementById('letter-paper');
+  const greetingEl = document.getElementById('greeting');
+  const ambient = document.getElementById('ambient');
+  const psTab = document.getElementById('ps-tab');
+  const psNote = document.getElementById('ps-note');
+  const wishOpenBtn = document.getElementById('wish-open');
+  const wishEl = document.getElementById('wish');
+  const wishInput = document.getElementById('wish-input');
+  const wishCandle = document.getElementById('wish-candle');
+  const wishEcho = document.getElementById('wish-echo');
+  const wishDone = document.getElementById('wish-done');
+  const wishBack = document.getElementById('wish-back');
 
   // Geometry (SVG user units).
   const CX = 160;
@@ -434,6 +445,7 @@
       return;
     }
     if (document.activeElement === c.hit) c.hit.blur();
+    if (!reducedMotion()) ambient.classList.add('dim'); // the room goes a little darker …
     later(celebrate, CONFETTI_AFTER_LAST_MS);
   }
 
@@ -442,8 +454,77 @@
       showEnvelope();
       return;
     }
+    // … and warms up again with the confetti.
+    ambient.classList.remove('dim');
+    ambient.classList.add('warm');
+    later(() => ambient.classList.remove('warm'), 2600);
     runConfetti(() => {});
     later(showEnvelope, ENVELOPE_AFTER_CONFETTI_MS);
+  }
+
+  // ---------------------------------------------------------------- greeting
+
+  function greeting() {
+    const h = new Date().getHours();
+    const g = h >= 5 && h < 11 ? 'Guten Morgen'
+      : h < 17 && h >= 11 ? 'Schönen Tag'
+        : h < 22 && h >= 17 ? 'Schönen Abend'
+          : 'Gute Nacht';
+    greetingEl.textContent = `${g} · für dich`;
+  }
+
+  // ---------------------------------------------------------------- P.S.
+
+  function togglePs(open) {
+    const show = open === undefined ? psNote.hidden : open;
+    psNote.hidden = !show;
+    psTab.setAttribute('aria-expanded', String(show));
+  }
+
+  // ---------------------------------------------------------------- wish candle
+
+  function openWish() {
+    wishEl.classList.remove('blown');
+    wishCandle.classList.remove('out');
+    wishCandle.disabled = false;
+    wishInput.value = '';
+    wishInput.disabled = false;
+    wishEcho.textContent = '';
+    wishEcho.classList.remove('rise');
+    wishDone.hidden = true;
+    wishEl.hidden = false;
+    if (keyboardMode) wishInput.focus({ preventScroll: true });
+  }
+
+  function blowWish() {
+    if (wishCandle.classList.contains('out')) return;
+    wishCandle.classList.add('out');
+    wishCandle.disabled = true;
+    vibrate();
+    const text = wishInput.value.trim();
+    wishInput.blur();
+    wishInput.disabled = true;
+    wishEl.classList.add('blown');
+    if (text && !reducedMotion()) {
+      wishEcho.textContent = text;
+      const r = wishInput.getBoundingClientRect();
+      const box = wishEl.querySelector('.wish-inner').getBoundingClientRect();
+      wishEcho.style.setProperty('top', `${r.top - box.top}px`);
+      void wishEcho.offsetWidth;
+      wishEcho.classList.add('rise');
+    }
+    later(() => {
+      wishDone.hidden = false;
+      if (keyboardMode) wishBack.focus({ preventScroll: true });
+    }, reducedMotion() ? 0 : 1300);
+  }
+
+  function closeWish() {
+    if (wishEl.hidden) return;
+    wishEl.hidden = true;
+    wishInput.value = '';
+    wishEcho.textContent = '';
+    if (keyboardMode) wishOpenBtn.focus({ preventScroll: true });
   }
 
   // ---------------------------------------------------------------- envelope → letter
@@ -482,6 +563,9 @@
   }
 
   function hideOverlays() {
+    wishEl.hidden = true;
+    togglePs(false);
+    ambient.classList.remove('dim', 'warm');
     envScreen.hidden = true;
     envScreen.classList.remove('show', 'open', 'leaving');
     letterEl.hidden = true;
@@ -587,8 +671,19 @@
     litCount = candles.length;
     updateStatus();
 
+    greeting();
     againBtn.addEventListener('click', reset);
     envButton.addEventListener('click', openEnvelope);
+    psTab.addEventListener('click', () => togglePs());
+    wishOpenBtn.addEventListener('click', openWish);
+    wishCandle.addEventListener('click', blowWish);
+    wishInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); blowWish(); }
+    });
+    wishBack.addEventListener('click', closeWish);
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') closeWish();
+    });
   }
 
   init();

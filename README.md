@@ -4,7 +4,8 @@ Eine kleine, statische Geburtstagsseite (Salbeigrün, Creme, Altrosa, Gold): ein
 zweistöckige Torte mit Kerzen, die sie einzeln antippt und auspustet. Nach der
 letzten Kerze: Konfetti, ein versiegelter Umschlag „Für …“ kommt herein, sie öffnet
 ihn, und der Brief entfaltet sich: Gruss, deine Nachricht, optional ein längerer
-Brief und deine Unterschrift. Dazu das Deployment für einen Debian-13-LXC hinter
+Brief, deine (auf Wunsch handgeschriebene) Unterschrift und ein P.S. Am Ende kann
+sie eine Kerze für ihren eigenen Wunsch auspusten. Dazu das Deployment für einen Debian-13-LXC hinter
 Nginx Proxy Manager.
 
 ![Screenshot: Torte, Umschlag und Brief](docs/screenshot.png)
@@ -80,6 +81,22 @@ DOMAIN="geburtstag.example.ch"   # ohne https://, für og:image/og:url
 
 Die Werte werden HTML-escaped. `site.env` wird nicht ausgeführt, nur gelesen.
 
+Optional in `site.env`: `PS="…"`, ein kurzes P.S. unter der Unterschrift, das sich
+beim Antippen aufklappt.
+
+### Handgeschriebene Unterschrift (optional)
+
+Unterschreib auf weissem Papier, fotografiere es (gutes Licht, gerade von oben),
+schneide es eng zu und lege es als `signature.png` (oder `.jpg`/`.webp`, max. 3 MB)
+neben `site.env`. Es ist gitignored. Die Seite macht daraus „Tinte“ auf dem Brief:
+Graustufen, mehr Kontrast, und das Weiss verschwindet. Ohne Datei steht dein Name in
+Schreibschrift da.
+
+```bash
+# vom eigenen Rechner aus, z. B.:
+scp signature.jpg root@<container-ip>:/opt/birthday/ && ssh root@<container-ip> /opt/birthday/scripts/update-site.sh
+```
+
 ### letter.txt (optional)
 
 Ein längerer Text im Brief, unter deiner `MESSAGE`. Neben `site.env` ablegen
@@ -137,7 +154,13 @@ Die Security-Header (CSP usw.) setzt nginx im Container, HSTS setzt NPM.
 - [ ] `https://DOMAIN/` lädt auf dem Handy: Torte mit der richtigen Zahl Kerzen, Flammen flackern
 - [ ] Jede Flamme antippen: sie geht aus, kleiner Rauch, (Android) kurze Vibration
 - [ ] Letzte Kerze: Konfetti, nach ca. 1 s kommt der Umschlag „Für …“
-- [ ] Umschlag antippen: er öffnet sich, der Brief entfaltet sich (mit `letter.txt`-Text, falls vorhanden)
+- [ ] Oben steht je nach Uhrzeit „Guten Morgen / Schönen Tag / Schönen Abend / Gute Nacht · für dich“
+- [ ] Letzte Flamme: die Seite wird kurz dunkler, mit dem Konfetti wieder warm
+- [ ] Umschlag antippen: er öffnet sich, der Brief entfaltet sich (mit `letter.txt`-Text, falls vorhanden),
+      gepresste Blume oben rechts, Unterschrift (Bild, falls `signature.*` da ist)
+- [ ] „P.S.“ antippen (falls `PS` gesetzt): Zettel klappt auf
+- [ ] „Eine Kerze für deinen Wunsch“: Wunsch tippen, Kerze auspusten, der Text steigt auf und
+      verschwindet, „Möge er in Erfüllung gehen.“, „Zurück zum Brief“
 - [ ] „Nochmal anzünden“ setzt alles zurück
 - [ ] `http://DOMAIN/` leitet auf https um (Force SSL)
 - [ ] Header prüfen:
@@ -155,8 +178,9 @@ Automatischer Test (lokal oder im Container, wenn Node und Playwright da sind):
 node tests/smoke.cjs http://127.0.0.1/
 ```
 
-Er läuft mit 390×844 (Touch) durch: alle Kerzen antippen, Umschlag
-öffnen, Brief prüfen, zweimal nochmal anzünden, dann Tastatur und reduced motion. Er schlägt fehl bei
+Er läuft mit 390×844 (Touch) durch: alle Kerzen antippen, Umschlag öffnen, Brief,
+Blume, Unterschrift, P.S. und Wunschkerze prüfen, zweimal nochmal anzünden, dann
+Tastatur und reduced motion. Er schlägt fehl bei
 Konsolenfehlern, CSP-Verletzungen oder externen Requests.
 
 ## 5. Später ändern
