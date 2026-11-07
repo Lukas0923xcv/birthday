@@ -1,9 +1,11 @@
 # Geburtstagsseite 🎂
 
-Eine kleine, statische Geburtstagsseite (Salbeigrün, Creme, Altrosa, Gold): eine
-zweistöckige Torte mit Kerzen, die sie
-einzeln antippt und auspustet. Wenn die letzte Kerze aus ist, gibt es Konfetti
-und eine Karte mit deiner Nachricht. Dazu das Deployment für einen Debian-13-LXC
+Eine kleine, statische Geburtstagsseite (Salbeigrün, Creme, Altrosa, Gold). Zuerst
+ein versiegelter Umschlag „Für …“; beim Antippen öffnet er sich und eine leise
+Spieluhr spielt „Happy Birthday“. Dann eine zweistöckige Torte mit Kerzen, die sie
+einzeln antippt und auspustet. Nach der letzten Kerze: Konfetti und eine Karte mit
+deiner Nachricht, auf Wunsch mit „Weiterlesen“ für einen längeren Brief, der sich
+entfaltet. Dazu das Deployment für einen Debian-13-LXC
 hinter Nginx Proxy Manager.
 
 ![Screenshot: Torte und Karte](docs/screenshot.png)
@@ -15,6 +17,9 @@ hinter Nginx Proxy Manager.
   [licenses/](licenses/)).
 - Strikte CSP (`default-src 'none'`, kein Inline-Script/-Style; `font-src 'self'`
   für die eigenen Schriften).
+- Musik: wird im Browser erzeugt (Web Audio, keine Audiodatei, Melodie gemeinfrei);
+  startet erst beim Antippen des Umschlags, der Lautsprecher-Knopf oben rechts
+  schaltet sie stumm.
 - Mobile first; Tastatur geht auch (Tab, Enter/Leertaste); `prefers-reduced-motion`
   schaltet Flackern, Rauch und Konfetti ab.
 - Namen, Nachricht, Kerzenzahl und Domain stehen **nicht** im Repo, sondern in
@@ -30,6 +35,7 @@ hinter Nginx Proxy Manager.
 site/                 index.html, style.css, app.js, favicon.svg, og.svg (mit Platzhaltern), fonts/
 licenses/             Lizenzen der Schriften (OFL 1.1)
 site.env.example      Vorlage für site.env
+letter.txt.example    Vorlage für den optionalen langen Brief (letter.txt)
 deploy/nginx/         birthday-http.conf (conf.d) und birthday (Site)
 deploy/pct-create.md  Beispiel: Container 999 anlegen
 scripts/install.sh    komplettes Setup (idempotent)
@@ -78,6 +84,17 @@ DOMAIN="geburtstag.example.ch"   # ohne https://, für og:image/og:url
 
 Die Werte werden HTML-escaped. `site.env` wird nicht ausgeführt, nur gelesen.
 
+### letter.txt (optional)
+
+Ein längerer Brief hinter „Weiterlesen“ auf der Karte. Neben `site.env` ablegen
+(gitignored), Vorlage: `letter.txt.example`. Leerzeile = neuer Absatz. Deine
+Unterschrift wird automatisch darunter gesetzt. Gibt es keine `letter.txt` (oder ist
+sie leer), erscheint der Knopf nicht.
+
+```bash
+cd /opt/birthday && cp letter.txt.example letter.txt && nano letter.txt && ./scripts/update-site.sh
+```
+
 ### Was install.sh macht
 
 1. Installiert `sudo nginx ufw unattended-upgrades librsvg2-bin curl` und aktiviert
@@ -121,9 +138,13 @@ Die Security-Header (CSP usw.) setzt nginx im Container, HSTS setzt NPM.
 
 ## 4. Testen
 
-- [ ] `https://DOMAIN/` lädt auf dem Handy, Torte mit der richtigen Zahl Kerzen, Flammen flackern
+- [ ] `https://DOMAIN/` lädt auf dem Handy und zeigt den Umschlag „Für …“
+- [ ] Umschlag antippen: er öffnet sich, Spieluhr spielt, Torte mit der richtigen Zahl
+      Kerzen erscheint, Flammen flackern (iPhone vor iOS 16.4: im Lautlos-Modus kein Ton)
 - [ ] Jede Flamme antippen: sie geht aus, kleiner Rauch, (Android) kurze Vibration
-- [ ] Letzte Kerze: Konfetti ca. 3 s, dann die Karte mit Name, Nachricht und deinem Namen
+- [ ] Letzte Kerze: nach ca. 1 s die Karte (Konfetti fällt darüber), Spieluhr spielt nochmal
+- [ ] „Weiterlesen“ (falls `letter.txt` da ist): Brief entfaltet sich, „Schliessen“ führt zurück
+- [ ] Lautsprecher-Knopf schaltet die Musik aus und wieder an
 - [ ] „Nochmal anzünden“ setzt alles zurück
 - [ ] `http://DOMAIN/` leitet auf https um (Force SSL)
 - [ ] Header prüfen:
@@ -141,8 +162,9 @@ Automatischer Test (lokal oder im Container, wenn Node und Playwright da sind):
 node tests/smoke.cjs http://127.0.0.1/
 ```
 
-Er läuft mit 390×844 (Touch) durch: alle Kerzen antippen, Karte prüfen, zweimal
-nochmal anzünden, dann Tastatur und reduced motion. Er schlägt fehl bei
+Er läuft mit 390×844 (Touch) durch: Umschlag öffnen, Ton aus/an, alle Kerzen
+antippen, Karte und Brief prüfen, zweimal nochmal anzünden, dann Tastatur und
+reduced motion. Er schlägt fehl bei
 Konsolenfehlern, CSP-Verletzungen oder externen Requests.
 
 ## 5. Später ändern
