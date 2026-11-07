@@ -95,12 +95,14 @@ async function finalChecks(page, problems, label) {
     for (let round = 1; round <= 2; round++) {
       const n = await blowAllByTap(page);
       check((await page.locator('.candle.out').count()) === n, `round ${round}: all ${n} candles out`);
+      const t0 = Date.now();
       await page.waitForSelector('#confetti:not([hidden])', { timeout: 2000 });
       check(true, `round ${round}: confetti canvas shown`);
-      const t0 = Date.now();
-      await page.waitForSelector('#card.show', { timeout: 6000 });
-      check(true, `round ${round}: card appeared after ~${((Date.now() - t0) / 1000).toFixed(1)}s of confetti`);
-      check(await page.locator('#confetti').isHidden(), `round ${round}: confetti finished`);
+      await page.waitForSelector('#card.show', { timeout: 3000 });
+      const secs = (Date.now() - t0) / 1000;
+      check(secs < 1.6, `round ${round}: card appeared ${secs.toFixed(1)}s after the last flame`);
+      await page.waitForSelector('#confetti', { state: 'hidden', timeout: 5000 });
+      check(true, `round ${round}: confetti finished`);
       const title = await page.textContent('#card-title');
       check(/Alles Gute, .+! 🎉/.test(title), `round ${round}: card title "${title.trim()}"`);
       if (round === 1) {
@@ -115,6 +117,37 @@ async function finalChecks(page, problems, label) {
     }
     await finalChecks(page, problems, 'touch');
     await context.close();
+  }
+
+  // ---- Temporary preview control (?vorschau) ----------------------------------
+  console.log('Preview control (?vorschau):');
+  {
+    const plain = await openPage(browser);
+    check((await plain.page.locator('.preview').count()) === 0, 'no preview control without ?vorschau');
+    await plain.context.close();
+
+    const sep = TARGET.includes('?') ? '&' : '?';
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    const problems = [];
+    page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') problems.push(m.text()); });
+    page.on('pageerror', (e) => problems.push(e.message));
+    await page.goto(TARGET + sep + 'vorschau');
+    const start = await page.locator('.candle').count();
+    const plus = page.locator('.preview button').nth(1);
+    const minus = page.locator('.preview button').nth(0);
+    const want = start < 15 ? start + 1 : start - 1;
+    await (start < 15 ? plus : minus).tap();
+    check((await page.locator('.candle').count()) === want, `preview: ${start} -> ${want} candles`);
+    for (let i = 0; i < 20; i++) await plus.tap();
+    check((await page.locator('.candle').count()) === 15, 'preview: capped at 15');
+    for (let i = 0; i < 20; i++) await minus.tap();
+    check((await page.locator('.candle').count()) === 1, 'preview: at least 1');
+    await page.locator('.hit').first().tap();
+    await page.waitForSelector('#card.show', { timeout: 3000 });
+    check(true, 'preview: card still works after changing count');
+    check(problems.length === 0, `preview: no console errors ${problems.length ? JSON.stringify(problems) : ''}`);
+    await ctx.close();
   }
 
   // ---- Keyboard only ---------------------------------------------------------

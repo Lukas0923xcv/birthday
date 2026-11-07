@@ -8,11 +8,11 @@
   const MIN_CANDLES = 1;
   const MAX_CANDLES = 15;
 
+  const clampCandles = (n) => Math.min(MAX_CANDLES, Math.max(MIN_CANDLES, n));
+
   // Candle count comes from <body data-candles="…"> (filled in by the install script).
-  const CANDLES = Math.min(
-    MAX_CANDLES,
-    Math.max(MIN_CANDLES, Number.parseInt(document.body.dataset.candles, 10) || 5)
-  );
+  // `let` only because the temporary preview control (?vorschau) can change it.
+  let CANDLES = clampCandles(Number.parseInt(document.body.dataset.candles, 10) || 5);
 
   // Palette: sage background, cream + rose cake, gold accents.
   const C = {
@@ -28,6 +28,8 @@
   };
   const CONFETTI_COLORS = ['#e6b3bd', '#d98fa0', '#d4af5f', '#f0d590', '#fbf4ea', '#ffffff', '#a9bca1'];
   const CONFETTI_MS = 3000;
+  const CARD_AFTER_LAST_MS = 350;   // pause after the last flame, then confetti starts
+  const CARD_AFTER_CONFETTI_MS = 600; // card fades in this long after the confetti starts
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const reducedMotion = () => motionQuery.matches;
@@ -424,7 +426,7 @@
       return;
     }
     if (document.activeElement === c.hit) c.hit.blur();
-    later(celebrate, reducedMotion() ? 300 : 600);
+    later(celebrate, CARD_AFTER_LAST_MS);
   }
 
   function celebrate() {
@@ -432,7 +434,9 @@
       showCard();
       return;
     }
-    runConfetti(() => showCard());
+    // Confetti keeps falling over the card (canvas sits above it).
+    runConfetti(() => {});
+    later(showCard, CARD_AFTER_CONFETTI_MS);
   }
 
   function showCard() {
@@ -545,7 +549,43 @@
     litCount = candles.length;
     updateStatus();
     againBtn.addEventListener('click', reset);
+    previewControl();
   }
+
+  // ---- TEMPORARY: candle count preview, only with ?vorschau in the URL. ----
+  // Lets you try different candle counts on the phone. Remove this block
+  // (and the .preview rules in style.css) once CANDLES in site.env is decided.
+  function previewControl() {
+    if (!new URLSearchParams(window.location.search).has('vorschau')) return;
+    const bar = document.createElement('div');
+    bar.className = 'preview';
+    const label = document.createElement('span');
+    const minus = document.createElement('button');
+    const plus = document.createElement('button');
+    minus.type = plus.type = 'button';
+    minus.textContent = '−';
+    plus.textContent = '+';
+    minus.setAttribute('aria-label', 'Eine Kerze weniger');
+    plus.setAttribute('aria-label', 'Eine Kerze mehr');
+    const show = () => { label.textContent = `${CANDLES} Kerze${CANDLES === 1 ? '' : 'n'}`; };
+    const set = (n) => {
+      CANDLES = clampCandles(n);
+      clearTimers();
+      hideCard();
+      canvas.hidden = true;
+      buildCake();
+      candles.forEach(randomizeFlicker);
+      litCount = candles.length;
+      updateStatus();
+      show();
+    };
+    minus.addEventListener('click', () => set(CANDLES - 1));
+    plus.addEventListener('click', () => set(CANDLES + 1));
+    bar.append(minus, label, plus);
+    document.body.appendChild(bar);
+    show();
+  }
+  // ---- end TEMPORARY ----
 
   init();
 })();
