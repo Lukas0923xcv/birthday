@@ -49,21 +49,8 @@ async function openPage(browser, opts = {}) {
   check(resp && resp.status() === 200, `GET ${TARGET} -> 200`);
   check(!!(resp && resp.headers()['content-security-policy']), 'CSP header present');
   await page.waitForSelector('#cake svg .hit');
-  if (opts.envelope !== false) await openEnvelope(page, opts.keyboard);
+  check(await page.locator('#envelope-screen').isHidden(), 'starts with the cake (no envelope yet)');
   return { context, page, problems };
-}
-
-async function openEnvelope(page, keyboard) {
-  const to = (await page.textContent('.env-to')).trim();
-  check(/^Für .+/.test(to) && (await page.locator('#envelope').isVisible()), `envelope shown ("${to}")`);
-  if (keyboard) {
-    await page.keyboard.press('Tab');
-    check(await page.evaluate(() => document.activeElement.id === 'envelope'), 'Tab focuses the envelope');
-    await page.keyboard.press('Enter');
-  }
-  else await page.locator('#envelope').tap({ force: true }); // it floats, so never "stable"
-  await page.waitForSelector('#envelope-screen', { state: 'hidden', timeout: 4000 });
-  check(true, 'envelope opened and faded out');
 }
 
 async function blowAllByTap(page) {
@@ -74,6 +61,28 @@ async function blowAllByTap(page) {
     await page.waitForTimeout(120);
   }
   return n;
+}
+
+// After the last candle: envelope arrives, tap it, the letter unfolds.
+async function envelopeToLetter(page, label, { keyboard = false, maxSecs = 2.5 } = {}) {
+  const t0 = Date.now();
+  await page.waitForSelector('#envelope-screen.show', { timeout: 4000 });
+  const secs = (Date.now() - t0) / 1000;
+  check(secs < maxSecs, `${label}: envelope arrived ${secs.toFixed(1)}s after the last flame`);
+  const to = (await page.textContent('.env-to')).trim();
+  check(/^Für .+/.test(to), `${label}: envelope says "${to}"`);
+  if (keyboard) {
+    await page.waitForTimeout(100);
+    check(await page.evaluate(() => document.activeElement.id === 'envelope'), `${label}: envelope focused`);
+    await page.keyboard.press('Enter');
+  } else {
+    await page.waitForTimeout(900);
+    await page.locator('#envelope').tap({ force: true }); // it floats, so never "stable"
+  }
+  await page.waitForSelector('#letter.open', { timeout: 4000 });
+  await page.waitForSelector('#envelope-screen', { state: 'hidden', timeout: 3000 });
+  const title = (await page.textContent('#letter-title')).trim();
+  check(/Alles Gute, .+! 🎉/.test(title), `${label}: letter unfolds, title "${title}"`);
 }
 
 async function finalChecks(page, problems, label) {
@@ -89,88 +98,85 @@ async function finalChecks(page, problems, label) {
   console.log('Touch, normal motion (390x844):');
   {
     const { context, page, problems } = await openPage(browser, { scale: 2 });
-    check(await page.locator('#sound').isVisible(), 'sound button shown after opening');
-    await page.locator('#sound').tap();
-    check((await page.getAttribute('#sound', 'aria-pressed')) === 'true', 'sound button mutes');
-    await page.locator('#sound').tap();
-    check((await page.getAttribute('#sound', 'aria-pressed')) === 'false', 'sound button unmutes');
     const expected = Number(await page.getAttribute('body', 'data-candles'));
+    const music = Number(await page.getAttribute('body', 'data-music'));
     check((await page.locator('.candle').count()) === expected, `${expected} candles rendered`);
     check((await page.locator('.flame-inner').first().evaluate((e) => getComputedStyle(e).animationName)) === 'flicker', 'flames flicker');
     const fonts = await page.evaluate(async () => {
       await document.fonts.ready;
       await Promise.all(['italic 500 40px "Cormorant Garamond"', '600 40px "Cormorant Garamond"', '500 40px "Cormorant Garamond"',
         '600 12px "Nunito"', '500 30px "Dancing Script"'].map((f) => document.fonts.load(f)));
-      return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => `${f.family} ${f.style} ${f.weight}`);
+      return [...document.fonts].filter((f) => f.status === 'loaded').length;
     });
-    check(fonts.length === 5, `all 5 self-hosted fonts load (${fonts.length})`);
+    check(fonts === 5, `all 5 self-hosted fonts load (${fonts})`);
+    check(await page.locator('#sound').isHidden(), 'no sound button before the first tap');
 
     const hitBox = await page.locator('.hit').first().boundingBox();
     console.log(`       tap target ~${Math.round(hitBox.width)}x${Math.round(hitBox.height)} css px`);
-
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(OUT, 'cake.png') });
 
     for (let round = 1; round <= 2; round++) {
       const n = await blowAllByTap(page);
       check((await page.locator('.candle.out').count()) === n, `round ${round}: all ${n} candles out`);
-      const t0 = Date.now();
-      await page.waitForSelector('#confetti:not([hidden])', { timeout: 2000 });
-      check(true, `round ${round}: confetti canvas shown`);
-      await page.waitForSelector('#card.show', { timeout: 3000 });
-      const secs = (Date.now() - t0) / 1000;
-      check(secs < 1.6, `round ${round}: card appeared ${secs.toFixed(1)}s after the last flame`);
-      await page.waitForSelector('#confetti', { state: 'hidden', timeout: 5000 });
-      check(true, `round ${round}: confetti finished`);
-      const title = await page.textContent('#card-title');
-      check(/Alles Gute, .+! 🎉/.test(title), `round ${round}: card title "${title.trim()}"`);
       if (round === 1) {
-        await page.waitForTimeout(900);
-        await page.screenshot({ path: path.join(OUT, 'card.png') });
-        if (await page.locator('#read-more').isVisible()) {
-          await page.locator('#read-more').tap();
-          await page.waitForSelector('#letter.open');
-          const paras = await page.locator('.letter-body p').count();
-          check(paras > 0, `letter unfolds (${paras} paragraphs)`);
-          await page.waitForTimeout(1300);
-          await page.screenshot({ path: path.join(OUT, 'letter.png') });
-          await page.locator('#letter-close').tap();
-          check(await page.locator('#letter').isHidden(), 'letter closes');
-          check(await page.evaluate(() => document.activeElement.id === 'read-more'), 'focus back on "Weiterlesen"');
+        if (music > 0) {
+          check(await page.locator('#sound').isVisible(), `MUSIC=${music}: sound button shown after the first tap`);
+          await page.locator('#sound').tap();
+          check((await page.getAttribute('#sound', 'aria-pressed')) === 'true', 'sound button mutes');
+          await page.locator('#sound').tap();
+          check((await page.getAttribute('#sound', 'aria-pressed')) === 'false', 'sound button unmutes');
         } else {
-          console.log('       (no letter.txt: "Weiterlesen" hidden)');
+          check(await page.locator('#sound').isHidden(), 'MUSIC=0: no sound button');
         }
       }
+      await envelopeToLetter(page, `round ${round}`);
+      if (round === 1) {
+        await page.waitForTimeout(1200);
+        await page.screenshot({ path: path.join(OUT, 'letter.png') });
+        console.log(`       letter.txt paragraphs: ${await page.locator('.letter-body p').count()}`);
+      }
+      await page.waitForSelector('#confetti', { state: 'hidden', timeout: 5000 });
       await page.locator('#again').tap();
       await page.waitForTimeout(150);
-      check((await page.locator('.candle.out').count()) === 0, `round ${round}: replay relit all candles`);
-      check(await page.locator('#card').isHidden(), `round ${round}: card hidden after replay`);
+      check((await page.locator('.candle.out').count()) === 0, `round ${round}: "Nochmal anzünden" relit all candles`);
+      check(await page.locator('#letter').isHidden(), `round ${round}: letter closed`);
       check((await page.locator('.hit[tabindex="0"]').count()) === n, `round ${round}: all tap targets active again`);
     }
     await finalChecks(page, problems, 'touch');
     await context.close();
   }
 
+  // ---- Envelope screenshot ---------------------------------------------------
+  {
+    const { context, page } = await openPage(browser, { scale: 2 });
+    await blowAllByTap(page);
+    await page.waitForSelector('#envelope-screen.show');
+    await page.waitForTimeout(3200);
+    await page.screenshot({ path: path.join(OUT, 'envelope.png') });
+    await context.close();
+  }
+
   // ---- Keyboard only ---------------------------------------------------------
   console.log('Keyboard (Enter/Space):');
   {
-    const { context, page, problems } = await openPage(browser, { keyboard: true });
+    const { context, page, problems } = await openPage(browser);
     const n = await page.locator('.hit').count();
-    check(await page.evaluate(() => document.activeElement.classList.contains('hit')), 'first candle focused after opening the envelope');
+    await page.keyboard.press('Tab');
+    check(await page.evaluate(() => document.activeElement.classList.contains('hit')), 'Tab focuses first candle');
     for (let i = 0; i < n; i++) {
       await page.keyboard.press(i % 2 ? 'Space' : 'Enter');
       await page.waitForTimeout(60);
     }
     check((await page.locator('.candle.out').count()) === n, 'all candles out via keyboard');
-    await page.waitForSelector('#card.show', { timeout: 6000 });
-    check(true, 'card appeared');
-    await page.waitForTimeout(100);
+    await envelopeToLetter(page, 'keyboard', { keyboard: true });
+    await page.waitForTimeout(200);
     await page.keyboard.press('Tab');
-    if (await page.locator('#read-more').isVisible()) await page.keyboard.press('Tab');
     check(await page.evaluate(() => document.activeElement.id === 'again'), 'Tab reaches "Nochmal anzünden"');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(100);
     check((await page.locator('.candle.out').count()) === 0, 'replay via keyboard');
+    check(await page.evaluate(() => document.activeElement.classList.contains('hit')), 'focus back on first candle');
     await finalChecks(page, problems, 'keyboard');
     await context.close();
   }
@@ -196,9 +202,8 @@ async function finalChecks(page, problems, label) {
       check((await page.locator('.candle.out').count()) === 2, 'tap on a blown-out candle blows out its lit neighbour');
     }
     await blowAllByTap(page);
-    await page.waitForSelector('#card.show', { timeout: 2000 });
+    await envelopeToLetter(page, 'reduced-motion', { maxSecs: 1.2 });
     check(!confettiSeen, 'no confetti');
-    check(true, 'card appears directly');
     await finalChecks(page, problems, 'reduced-motion');
     await context.close();
   }

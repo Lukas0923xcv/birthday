@@ -1,14 +1,14 @@
 # Geburtstagsseite 🎂
 
-Eine kleine, statische Geburtstagsseite (Salbeigrün, Creme, Altrosa, Gold). Zuerst
-ein versiegelter Umschlag „Für …“; beim Antippen öffnet er sich und eine leise
-Spieluhr spielt „Happy Birthday“. Dann eine zweistöckige Torte mit Kerzen, die sie
-einzeln antippt und auspustet. Nach der letzten Kerze: Konfetti und eine Karte mit
-deiner Nachricht, auf Wunsch mit „Weiterlesen“ für einen längeren Brief, der sich
-entfaltet. Dazu das Deployment für einen Debian-13-LXC
+Eine kleine, statische Geburtstagsseite (Salbeigrün, Creme, Altrosa, Gold): eine
+zweistöckige Torte mit Kerzen, die sie einzeln antippt und auspustet. Mit dem
+ersten Antippen beginnt leise Hintergrundmusik. Nach der letzten Kerze: Konfetti,
+ein versiegelter Umschlag „Für …“ kommt herein, sie öffnet ihn, und der Brief
+entfaltet sich: Gruss, deine Nachricht, optional ein längerer Brief und deine
+Unterschrift. Dazu das Deployment für einen Debian-13-LXC
 hinter Nginx Proxy Manager.
 
-![Screenshot: Torte und Karte](docs/screenshot.png)
+![Screenshot: Torte, Umschlag und Brief](docs/screenshot.png)
 
 - Nur HTML/CSS/JS: keine Frameworks, kein Build-Schritt, keine CDNs, kein Tracking,
   keine externen Requests.
@@ -17,9 +17,9 @@ hinter Nginx Proxy Manager.
   [licenses/](licenses/)).
 - Strikte CSP (`default-src 'none'`, kein Inline-Script/-Style; `font-src 'self'`
   für die eigenen Schriften).
-- Musik: wird im Browser erzeugt (Web Audio, keine Audiodatei, Melodie gemeinfrei);
-  startet erst beim Antippen des Umschlags, der Lautsprecher-Knopf oben rechts
-  schaltet sie stumm.
+- Musik: drei kurze, eigene Stücke, im Browser erzeugt (Web Audio, `site/music.js`,
+  keine Audiodatei), laufen in Schleife. Auswahl mit `MUSIC=` in `site.env`;
+  Lautsprecher-Knopf oben rechts schaltet stumm.
 - Mobile first; Tastatur geht auch (Tab, Enter/Leertaste); `prefers-reduced-motion`
   schaltet Flackern, Rauch und Konfetti ab.
 - Namen, Nachricht, Kerzenzahl und Domain stehen **nicht** im Repo, sondern in
@@ -79,6 +79,7 @@ HER_NAME="…"          # „Alles Gute zum Geburtstag, …! 🎉“
 MESSAGE="…"           # Text auf der Karte, \n = Zeilenumbruch
 YOUR_NAME="…"         # „– …“
 CANDLES=9             # 1–15
+MUSIC=1               # 1 Klavier, 2 Traumklang, 3 Lo-fi, 0 keine Musik
 DOMAIN="geburtstag.example.ch"   # ohne https://, für og:image/og:url
 ```
 
@@ -86,10 +87,10 @@ Die Werte werden HTML-escaped. `site.env` wird nicht ausgeführt, nur gelesen.
 
 ### letter.txt (optional)
 
-Ein längerer Brief hinter „Weiterlesen“ auf der Karte. Neben `site.env` ablegen
+Ein längerer Text im Brief, unter deiner `MESSAGE`. Neben `site.env` ablegen
 (gitignored), Vorlage: `letter.txt.example`. Leerzeile = neuer Absatz. Deine
-Unterschrift wird automatisch darunter gesetzt. Gibt es keine `letter.txt` (oder ist
-sie leer), erscheint der Knopf nicht.
+Unterschrift steht automatisch darunter. Ohne `letter.txt` enthält der Brief nur
+Gruss, `MESSAGE` und Unterschrift.
 
 ```bash
 cd /opt/birthday && cp letter.txt.example letter.txt && nano letter.txt && ./scripts/update-site.sh
@@ -138,14 +139,13 @@ Die Security-Header (CSP usw.) setzt nginx im Container, HSTS setzt NPM.
 
 ## 4. Testen
 
-- [ ] `https://DOMAIN/` lädt auf dem Handy und zeigt den Umschlag „Für …“
-- [ ] Umschlag antippen: er öffnet sich, Spieluhr spielt, Torte mit der richtigen Zahl
-      Kerzen erscheint, Flammen flackern (iPhone vor iOS 16.4: im Lautlos-Modus kein Ton)
+- [ ] `https://DOMAIN/` lädt auf dem Handy: Torte mit der richtigen Zahl Kerzen, Flammen flackern
+- [ ] Erste Kerze antippen: Musik beginnt leise (iPhone vor iOS 16.4: im Lautlos-Modus kein Ton)
 - [ ] Jede Flamme antippen: sie geht aus, kleiner Rauch, (Android) kurze Vibration
-- [ ] Letzte Kerze: nach ca. 1 s die Karte (Konfetti fällt darüber), Spieluhr spielt nochmal
-- [ ] „Weiterlesen“ (falls `letter.txt` da ist): Brief entfaltet sich, „Schliessen“ führt zurück
-- [ ] Lautsprecher-Knopf schaltet die Musik aus und wieder an
+- [ ] Letzte Kerze: Konfetti, nach ca. 1 s kommt der Umschlag „Für …“
+- [ ] Umschlag antippen: er öffnet sich, der Brief entfaltet sich (mit `letter.txt`-Text, falls vorhanden)
 - [ ] „Nochmal anzünden“ setzt alles zurück
+- [ ] Lautsprecher-Knopf schaltet die Musik aus und wieder an
 - [ ] `http://DOMAIN/` leitet auf https um (Force SSL)
 - [ ] Header prüfen:
       `curl -sI https://DOMAIN/ | grep -iE 'content-security|strict-transport|x-frame|server'`
@@ -162,9 +162,8 @@ Automatischer Test (lokal oder im Container, wenn Node und Playwright da sind):
 node tests/smoke.cjs http://127.0.0.1/
 ```
 
-Er läuft mit 390×844 (Touch) durch: Umschlag öffnen, Ton aus/an, alle Kerzen
-antippen, Karte und Brief prüfen, zweimal nochmal anzünden, dann Tastatur und
-reduced motion. Er schlägt fehl bei
+Er läuft mit 390×844 (Touch) durch: alle Kerzen antippen, Ton aus/an, Umschlag
+öffnen, Brief prüfen, zweimal nochmal anzünden, dann Tastatur und reduced motion. Er schlägt fehl bei
 Konsolenfehlern, CSP-Verletzungen oder externen Requests.
 
 ## 5. Später ändern

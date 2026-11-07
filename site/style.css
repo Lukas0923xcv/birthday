@@ -216,99 +216,8 @@ body::before {
   width: 100%;
   height: 100%;
   pointer-events: none;
-  z-index: 30; /* above the card: confetti keeps falling while the card fades in */
+  z-index: 40; /* above the envelope: confetti keeps falling while it arrives */
 }
-
-/* ---------- Card ---------- */
-
-.card {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1.5rem;
-  background: rgba(211, 222, 206, 0.6);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
-  opacity: 0;
-  transition: opacity 0.9s ease;
-}
-
-.card.show { opacity: 1; }
-
-.card-inner {
-  width: min(100%, 22rem);
-  padding: 2.5rem 1.9rem 1.9rem;
-  background: var(--paper);
-  border: 1px solid var(--paper-line);
-  outline: 1px solid var(--paper-line);
-  outline-offset: -10px;
-  box-shadow: 0 1.25rem 2.75rem rgba(51, 68, 58, 0.22);
-  text-align: center;
-  transform: translateY(10px);
-  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.card-inner:focus { outline: 1px solid var(--paper-line); }
-.card-inner:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: -10px; }
-
-.card.show .card-inner { transform: none; }
-
-.card-title {
-  margin: 1rem 0 1.1rem;
-  font-weight: 600;
-  font-size: clamp(1.9rem, 8.5vw, 2.15rem);
-  line-height: 1.1;
-  color: var(--ink);
-}
-
-.rule {
-  width: 2.5rem;
-  height: 1px;
-  margin: 0 auto 1.1rem;
-  background: var(--gold);
-}
-
-.card-message {
-  margin: 0 0 0.6rem;
-  font-size: 1.3rem;
-  line-height: 1.4;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-
-.card-signature {
-  margin: 0.6rem 0 1.4rem;
-  font-family: var(--script);
-  font-weight: 500;
-  font-size: 2rem;
-  line-height: 1.2;
-  color: var(--rose-deep);
-}
-
-.again {
-  appearance: none;
-  border: 0;
-  border-bottom: 1px solid var(--ink);
-  border-radius: 0;
-  padding: 0.75rem 0 0.3rem;
-  min-height: 44px;
-  background: none;
-  font-family: var(--sans);
-  font-weight: 600;
-  font-size: 0.6875rem;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--ink);
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: color 0.2s ease, border-color 0.2s ease;
-}
-
-.again:hover { color: var(--rose-deep); border-color: var(--rose-deep); }
-.again:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 
 @media (min-width: 40rem) {
   .cake { width: 27rem; }
@@ -320,29 +229,27 @@ body::before {
 .envelope-screen {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 25;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2rem;
   padding: 1.5rem;
-  background: var(--sage-2);
-  background-image: radial-gradient(90% 60% at 50% 45%, var(--sage-1) 0%, var(--sage-2) 60%, var(--sage-3) 100%);
+  background: rgba(211, 222, 206, 0.62);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
   text-align: center;
+  opacity: 0;
+  transition: opacity 0.6s ease;
 }
 
-.envelope-screen.done { display: none; }
+.envelope-screen.show { opacity: 1; }
+.envelope-screen.show .envelope { animation: env-arrive 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both, env-float 3.2s ease-in-out 0.8s infinite alternate; }
 
-.envelope-screen::before {
-  content: "";
-  position: absolute;
-  top: max(14px, env(safe-area-inset-top));
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  left: max(14px, env(safe-area-inset-left));
-  border: 1px solid rgba(54, 68, 58, 0.22);
-  pointer-events: none;
+@keyframes env-arrive {
+  from { transform: translateY(40px) rotate(-4deg) scale(0.92); opacity: 0; }
+  to   { transform: none; opacity: 1; }
 }
 
 .envelope {
@@ -357,7 +264,6 @@ body::before {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   filter: drop-shadow(0 14px 22px rgba(51, 68, 58, 0.22));
-  animation: env-float 3.2s ease-in-out infinite alternate;
 }
 
 .envelope:focus { outline: none; }
@@ -451,22 +357,18 @@ body::before {
 
 /* Opening sequence: seal off, flap up, letter out, screen fades. */
 .envelope-screen.open .envelope { animation: none; cursor: default; }
+.envelope-screen.leaving { opacity: 0; transition: opacity 0.5s ease; }
 .envelope-screen.open .env-seal { transform: scale(0.6); opacity: 0; }
 .envelope-screen.open .env-to,
 .envelope-screen.open .env-hint { opacity: 0; }
 .envelope-screen.open .env-flap { animation: flap-open 0.7s ease-in-out 0.15s forwards; }
 .envelope-screen.open .env-letter { transform: translateY(-42%); }
-.envelope-screen.open { animation: screen-out 0.7s ease 1.35s forwards; }
 
 @keyframes flap-open {
   0%   { transform: rotateX(0deg); z-index: 4; }
   49%  { z-index: 4; }
   50%  { z-index: 0; }
   100% { transform: rotateX(180deg); z-index: 0; }
-}
-
-@keyframes screen-out {
-  to { opacity: 0; visibility: hidden; }
 }
 
 @keyframes env-float {
@@ -498,42 +400,14 @@ body::before {
 .sound[aria-pressed="true"] .icon-off { display: block; }
 .sound:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
-/* ---------- Card actions ---------- */
-
-.card-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.read-more {
-  appearance: none;
-  border: 1px solid var(--rose-deep);
-  border-radius: 999px;
-  padding: 0.7rem 1.4rem;
-  min-height: 44px;
-  background: none;
-  font-family: var(--sans);
-  font-weight: 600;
-  font-size: 0.6875rem;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--rose-deep);
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
-
-.read-more:hover { background: var(--rose-deep); color: var(--paper); }
-.read-more:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-
 /* ---------- Letter ---------- */
 
 .letter {
   position: fixed;
   inset: 0;
   z-index: 35;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding: max(4.75rem, calc(env(safe-area-inset-top) + 4rem)) 1.25rem max(2rem, env(safe-area-inset-bottom));
@@ -544,16 +418,46 @@ body::before {
 
 .letter-paper {
   position: relative;
-  width: min(100%, 26rem);
-  margin: 0 auto;
-  padding: 2.4rem 1.8rem 1.8rem;
+  width: min(100%, 24rem);
+  margin: auto;
+  padding: 2.5rem 1.9rem 1.9rem;
   background: var(--paper);
   border: 1px solid var(--paper-line);
+  outline: 1px solid var(--paper-line);
+  outline-offset: -10px;
   box-shadow: 0 1.25rem 2.75rem rgba(51, 68, 58, 0.25);
-  text-align: left;
-  outline: none;
+  text-align: center;
   transform-origin: 50% 0;
 }
+
+.letter-paper:focus { outline: 1px solid var(--paper-line); }
+
+.letter-title {
+  margin: 1rem 0 1.1rem;
+  font-weight: 600;
+  font-size: clamp(1.9rem, 8.5vw, 2.15rem);
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.rule {
+  width: 2.5rem;
+  height: 1px;
+  margin: 0 auto 1.1rem;
+  background: var(--gold);
+}
+
+.letter-message {
+  margin: 0 0 1rem;
+  font-size: 1.3rem;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.letter-body { text-align: left; }
+.letter-body:empty { display: none; }
+.letter-body p:first-child { margin-top: 1.4rem; }
 
 /* Fold creases that fade as the paper opens */
 .letter-paper::before,
@@ -594,21 +498,21 @@ body::before {
 }
 
 .letter-signature {
-  margin: 0.4rem 0 1.6rem;
+  margin: 0.4rem 0 1.4rem;
   font-family: var(--script);
   font-weight: 500;
   font-size: 2rem;
   line-height: 1.2;
-  text-align: right;
   color: var(--rose-deep);
 }
 
-.letter-close {
-  display: block;
-  margin: 0 auto;
+.letter-body:not(:empty) + .letter-signature { text-align: right; }
+
+.again {
   appearance: none;
   border: 0;
   border-bottom: 1px solid var(--ink);
+  border-radius: 0;
   padding: 0.75rem 0 0.3rem;
   min-height: 44px;
   background: none;
@@ -619,8 +523,13 @@ body::before {
   text-transform: uppercase;
   color: var(--ink);
   cursor: pointer;
+  touch-action: manipulation;
+  transition: color 0.2s ease, border-color 0.2s ease;
 }
-.letter-close:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+
+.again:hover { color: var(--rose-deep); border-color: var(--rose-deep); }
+.again:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+
 
 /* ---------- Reduced motion ---------- */
 
@@ -630,13 +539,10 @@ body::before {
   .smoke-puff { animation: none !important; }
   .glow,
   .flame,
-  .card,
-  .card-inner,
+  .envelope-screen,
   .again { transition: none !important; }
-  .card-inner { transform: none; }
   .smoke-puff { display: none; }
-  .envelope,
-  .envelope-screen.open,
+  .envelope-screen.show .envelope,
   .envelope-screen.open .env-flap,
   .letter.open .letter-paper,
   .letter.open .letter-paper::before,
