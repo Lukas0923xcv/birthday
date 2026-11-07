@@ -145,7 +145,16 @@ body::before {
 
 /* ---------- Cake ---------- */
 
-.cake { width: min(100%, 23rem); }
+/* Width also limited by the screen height (the cake is about as tall as wide),
+   so the whole cake fits on low/landscape screens without scrolling. */
+.cake { width: min(100%, 23rem, calc((100svh - 13rem) * 1.05)); min-width: 11rem; }
+
+@media (max-height: 500px) {
+  .stage { padding-top: 1.25rem; padding-bottom: 1.25rem; }
+  .title { font-size: 2rem; margin: 0.4rem 0 0.25rem; }
+  .status { margin-top: 0.4rem; }
+  .cake { width: min(100%, 23rem, calc((100svh - 7.5rem) * 1.05)); }
+}
 
 .cake svg {
   display: block;
@@ -234,8 +243,8 @@ body::before {
   z-index: 40; /* above the envelope: confetti keeps falling while it arrives */
 }
 
-@media (min-width: 40rem) {
-  .cake { width: 27rem; }
+@media (min-width: 40rem) and (min-height: 620px) {
+  .cake { width: min(27rem, calc((100svh - 13rem) * 1.05)); }
 }
 
 
