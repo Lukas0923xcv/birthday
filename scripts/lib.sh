@@ -83,12 +83,13 @@ build_site() {
   for f in index.html style.css app.js favicon.svg og.svg; do
     [[ -f "$SITE_SRC/$f" ]] || die "Missing $SITE_SRC/$f"
   done
+  compgen -G "$SITE_SRC/fonts/*.woff2" >/dev/null || die "Missing fonts in $SITE_SRC/fonts"
 
   # Version = UTC timestamp + short hash of sources and config.
   # Changes on every install/update, so browsers always fetch the matching app.js/style.css.
   local hash
   hash="$(
-    { cat "$SITE_SRC"/index.html "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/og.svg "$SITE_SRC"/favicon.svg
+    { cat "$SITE_SRC"/index.html "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/og.svg "$SITE_SRC"/favicon.svg "$SITE_SRC"/fonts/*.woff2
       printf '%s\0' "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN"; } | sha256sum | cut -c1-8
   )"
   VERSION="$(date -u +%Y%m%d%H%M%S)-$hash"
@@ -96,6 +97,8 @@ build_site() {
   rm -rf "$out"
   mkdir -p "$out"
   cp "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/favicon.svg "$SITE_SRC"/og.svg "$out"/
+  mkdir -p "$out/fonts"
+  cp "$SITE_SRC"/fonts/*.woff2 "$out/fonts/"
 
   B_HER_NAME="$HER_NAME" B_YOUR_NAME="$YOUR_NAME" B_MESSAGE="$MESSAGE" \
   B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" \
@@ -107,7 +110,7 @@ build_site() {
 
   rsvg-convert -w 1200 -h 630 -o "$out/og.png" "$SITE_SRC/og.svg"
   # iOS draws transparent corners black, so give the icon a solid background.
-  rsvg-convert -w 180 -h 180 -b '#fde3ec' -o "$out/apple-touch-icon.png" "$SITE_SRC/favicon.svg"
+  rsvg-convert -w 180 -h 180 -b '#d3dece' -o "$out/apple-touch-icon.png" "$SITE_SRC/favicon.svg"
 }
 
 # deploy_site -> build and atomically swap into $WEB_ROOT (root:root, 644/755).

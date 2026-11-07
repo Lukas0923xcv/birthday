@@ -78,6 +78,13 @@ async function finalChecks(page, problems, label) {
     const expected = Number(await page.getAttribute('body', 'data-candles'));
     check((await page.locator('.candle').count()) === expected, `${expected} candles rendered`);
     check((await page.locator('.flame-inner').first().evaluate((e) => getComputedStyle(e).animationName)) === 'flicker', 'flames flicker');
+    const fonts = await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all(['italic 500 40px "Cormorant Garamond"', '600 40px "Cormorant Garamond"', '500 40px "Cormorant Garamond"',
+        '600 12px "Nunito"', '500 30px "Dancing Script"'].map((f) => document.fonts.load(f)));
+      return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => `${f.family} ${f.style} ${f.weight}`);
+    });
+    check(fonts.length === 5, `all 5 self-hosted fonts load (${fonts.length})`);
 
     const hitBox = await page.locator('.hit').first().boundingBox();
     console.log(`       tap target ~${Math.round(hitBox.width)}x${Math.round(hitBox.height)} css px`);
@@ -95,7 +102,7 @@ async function finalChecks(page, problems, label) {
       check(true, `round ${round}: card appeared after ~${((Date.now() - t0) / 1000).toFixed(1)}s of confetti`);
       check(await page.locator('#confetti').isHidden(), `round ${round}: confetti finished`);
       const title = await page.textContent('#card-title');
-      check(/Alles Gute zum Geburtstag, .+! 🎉/.test(title), `round ${round}: card title "${title.trim()}"`);
+      check(/Alles Gute, .+! 🎉/.test(title), `round ${round}: card title "${title.trim()}"`);
       if (round === 1) {
         await page.waitForTimeout(900);
         await page.screenshot({ path: path.join(OUT, 'card.png') });

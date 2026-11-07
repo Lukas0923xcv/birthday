@@ -1,6 +1,7 @@
 # Geburtstagsseite 🎂
 
-Eine kleine, statische Geburtstagsseite: eine Torte mit Kerzen, die sie
+Eine kleine, statische Geburtstagsseite (Salbeigrün, Creme, Altrosa, Gold): eine
+zweistöckige Torte mit Kerzen, die sie
 einzeln antippt und auspustet. Wenn die letzte Kerze aus ist, gibt es Konfetti
 und eine Karte mit deiner Nachricht. Dazu das Deployment für einen Debian-13-LXC
 hinter Nginx Proxy Manager.
@@ -9,7 +10,11 @@ hinter Nginx Proxy Manager.
 
 - Nur HTML/CSS/JS: keine Frameworks, kein Build-Schritt, keine CDNs, kein Tracking,
   keine externen Requests.
-- Strikte CSP (`default-src 'none'`, kein Inline-Script/-Style).
+- Schriften (Cormorant Garamond, Nunito, Dancing Script) liegen als WOFF2 im Repo
+  und werden vom eigenen Server ausgeliefert (SIL Open Font License, siehe
+  [licenses/](licenses/)).
+- Strikte CSP (`default-src 'none'`, kein Inline-Script/-Style; `font-src 'self'`
+  für die eigenen Schriften).
 - Mobile first; Tastatur geht auch (Tab, Enter/Leertaste); `prefers-reduced-motion`
   schaltet Flackern, Rauch und Konfetti ab.
 - Namen, Nachricht, Kerzenzahl und Domain stehen **nicht** im Repo, sondern in
@@ -22,7 +27,8 @@ hinter Nginx Proxy Manager.
 ## Aufbau
 
 ```
-site/                 index.html, style.css, app.js, favicon.svg, og.svg (mit Platzhaltern)
+site/                 index.html, style.css, app.js, favicon.svg, og.svg (mit Platzhaltern), fonts/
+licenses/             Lizenzen der Schriften (OFL 1.1)
 site.env.example      Vorlage für site.env
 deploy/nginx/         birthday-http.conf (conf.d) und birthday (Site)
 deploy/pct-create.md  Beispiel: Container 999 anlegen
@@ -152,7 +158,12 @@ wird immer revalidiert (`Cache-Control: no-cache`), also holt jeder Browser sofo
 das passende `app.js`/`style.css`, nie eine alte Kombination.
 
 Code-Änderungen: `git pull` und danach `./scripts/update-site.sh`. Bei
-Änderungen an den nginx-Dateien stattdessen `./scripts/install.sh`.
+Änderungen an den nginx-Dateien stattdessen `./scripts/install.sh` (schadet nie,
+ist idempotent):
+
+```bash
+cd /opt/birthday && git pull && ./scripts/install.sh
+```
 
 ## 6. Abbauen
 

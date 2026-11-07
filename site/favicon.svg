@@ -1,17 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fde3ec"/>
-      <stop offset="1" stop-color="#dcecfb"/>
+    <radialGradient id="bg" cx=".5" cy=".45" r=".75">
+      <stop offset="0" stop-color="#e8eee4"/><stop offset="1" stop-color="#bfcdb9"/>
+    </radialGradient>
+    <linearGradient id="top" x1="0" x2="1">
+      <stop offset="0" stop-color="#f2cfd6"/><stop offset=".6" stop-color="#e6b3bd"/><stop offset="1" stop-color="#cf9aa6"/>
+    </linearGradient>
+    <linearGradient id="bot" x1="0" x2="1">
+      <stop offset="0" stop-color="#fffaf2"/><stop offset=".6" stop-color="#f8f1e6"/><stop offset="1" stop-color="#e2d6c9"/>
     </linearGradient>
   </defs>
   <rect width="64" height="64" rx="14" fill="url(#bg)"/>
-  <ellipse cx="32" cy="52" rx="24" ry="3" fill="#ffffff" opacity="0.8"/>
-  <rect x="11" y="34" width="42" height="17" rx="4" fill="#d8ccf2"/>
-  <path d="M11 37 Q11 34 14 34 H50 Q53 34 53 37 V39 Q49.5 43 46 39 Q42.5 43 39 39 Q35.5 43 32 39 Q28.5 43 25 39 Q21.5 43 18 39 Q14.5 43 11 39 Z" fill="#fffaf4"/>
-  <rect x="19" y="22" width="26" height="13" rx="3.5" fill="#f7c6d6"/>
-  <path d="M19 25 Q19 22 22 22 H42 Q45 22 45 25 V26 Q42 29.5 38.7 26 Q35.4 29.5 32 26 Q28.6 29.5 25.3 26 Q22 29.5 19 26 Z" fill="#fffaf4"/>
-  <rect x="30" y="12" width="4" height="10" rx="1.2" fill="#e897b3"/>
-  <path d="M32 3 C35 7 35.5 10 32 12 C28.5 10 29 7 32 3 Z" fill="#ffb547"/>
-  <path d="M32 7 C33.3 9 33.5 10.5 32 11.6 C30.5 10.5 30.7 9 32 7 Z" fill="#fff3c4"/>
+  <ellipse cx="32" cy="53" rx="25" ry="3.2" fill="#fdfaf5"/>
+  <path d="M10 37 V50 A22 3.4 0 0 0 54 50 V37 Z" fill="url(#bot)"/>
+  <ellipse cx="32" cy="37" rx="22" ry="3.4" fill="#fffaf3"/>
+  <path d="M10 47 A22 3.4 0 0 0 54 47 V48 A22 3.4 0 0 1 10 48 Z" fill="#d1aa58"/>
+  <path d="M17 25 V36 A15 2.4 0 0 0 47 36 V25 Z" fill="url(#top)"/>
+  <path d="M17 25 H47 V27.5 Q45 32 43 27.8 Q40.5 31 38.5 27.9 Q35 33.5 32.5 28 Q29.5 31 27 28 Q24 32.5 21.5 27.9 Q19 30.5 17 27.5 Z" fill="#fff7ee"/>
+  <ellipse cx="32" cy="25" rx="15" ry="2.4" fill="#fffaf3"/>
+  <rect x="30.3" y="13" width="3.4" height="12" rx="1" fill="#fbf4ea"/>
+  <path d="M32 3.5 C35 7.5 35.5 10.5 32 12.5 C28.5 10.5 29 7.5 32 3.5 Z" fill="#f2b257"/>
+  <path d="M32 7.5 C33.2 9.2 33.4 10.6 32 11.8 C30.6 10.6 30.8 9.2 32 7.5 Z" fill="#fff3d2"/>
+  <circle cx="16" cy="37" r="3.2" fill="#efbcc8"/><circle cx="16" cy="37" r="1.1" fill="#c97488"/>
 </svg>

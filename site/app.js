@@ -1,5 +1,6 @@
 /* Birthday cake: tap each flame to blow it out. No dependencies, CSP-safe
-   (no inline styles: only classes and CSS custom properties via CSSOM). */
+   (no inline styles: only classes, SVG attributes and CSS custom properties
+   set through the CSSOM). */
 (() => {
   'use strict';
 
@@ -13,8 +14,19 @@
     Math.max(MIN_CANDLES, Number.parseInt(document.body.dataset.candles, 10) || 5)
   );
 
-  const COLORS = ['pink', 'lavender', 'mint', 'butter'];
-  const CONFETTI_COLORS = ['#f7c6d6', '#e897b3', '#d8ccf2', '#b9a8e6', '#c3ead7', '#fbecaf', '#ffffff'];
+  // Palette: sage background, cream + rose cake, gold accents.
+  const C = {
+    bottom: '#f8f1e6',
+    top: '#e6b3bd',
+    drip: '#fff7ee',
+    plate: '#fdfaf5',
+    plateRim: '#e8e0d8',
+    leaf: '#8fa588',
+    shadow: '#33443a',
+    sprinkles: ['#d98fa0', '#d4af5f', '#ffffff', '#c47a8c'],
+    candles: ['#fbf4ea', '#e9b7c2']
+  };
+  const CONFETTI_COLORS = ['#e6b3bd', '#d98fa0', '#d4af5f', '#f0d590', '#fbf4ea', '#ffffff', '#a9bca1'];
   const CONFETTI_MS = 3000;
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -28,12 +40,12 @@
   const canvas = document.getElementById('confetti');
 
   // Geometry (SVG user units).
-  const VIEW_W = 300;
-  const VIEW_H = 300;
-  const TOP = { x: 70, y: 132, w: 160, h: 66 };
-  const BOTTOM = { x: 32, y: 198, w: 236, h: 80 };
-  const CANDLE_H = 38;
-  const SPREAD_MARGIN = 16;
+  const CX = 160;
+  const VIEWBOX = '10 46 300 280';
+  const PLATE = { y: 296, rx: 136 };
+  const BOTTOM = { y: 214, rx: 112, h: 82 };
+  const TOP = { y: 138, rx: 80, h: 76 };
+  const RY = (rx) => rx * 0.13;
 
   let candles = [];
   let litCount = 0;
@@ -42,6 +54,8 @@
   let svgRoot = null;
   let reach = 26;
 
+  // ---------------------------------------------------------------- helpers
+
   function el(name, attrs, parent) {
     const node = document.createElementNS(SVG_NS, name);
     for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, String(v));
@@ -49,119 +63,251 @@
     return node;
   }
 
+  const f1 = (n) => Number(n.toFixed(1));
+
   function rand(min, max) {
     return min + Math.random() * (max - min);
   }
 
-  // Scalloped frosting along the top of a tier.
-  function frostingPath(x, y, w, depth, count) {
-    const step = w / count;
-    let d = `M${x},${y} H${x + w} V${y + depth}`;
-    for (let i = count - 1; i >= 0; i--) {
-      const x0 = x + i * step;
-      const drip = i % 2 === 0 ? depth * 1.9 : depth * 1.25;
-      d += ` Q${(x0 + step / 2).toFixed(2)},${(y + depth + drip).toFixed(2)} ${x0.toFixed(2)},${y + depth}`;
-    }
-    return d + ' Z';
+  // Small seeded PRNG so the decoration looks the same on every visit.
+  function prng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
   }
 
-  function candleXs(n) {
-    if (n === 1) return [TOP.x + TOP.w / 2];
-    const start = TOP.x + SPREAD_MARGIN;
-    const span = TOP.w - SPREAD_MARGIN * 2;
-    return Array.from({ length: n }, (_, i) => start + (span * i) / (n - 1));
+  function hex(c) {
+    const s = c.replace('#', '');
+    return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16));
+  }
+
+  function mix(c, target, amt) {
+    const a = hex(c);
+    const b = hex(target);
+    return '#' + a.map((x, i) => Math.round(x + (b[i] - x) * amt).toString(16).padStart(2, '0')).join('');
+  }
+
+  const light = (c, a) => mix(c, '#ffffff', a);
+  const dark = (c, a) => mix(c, '#3a2a35', a);
+
+  function spread(n, a, b) {
+    if (n === 1) return [(a + b) / 2];
+    return Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
+  }
+
+  // y of the front edge of an ellipse (cx, y, rx, ry) at x.
+  function frontY(cx, y, rx, ry, x) {
+    const d = Math.max(0, 1 - ((x - cx) / rx) ** 2);
+    return y + ry * Math.sqrt(d);
+  }
+
+  // ---------------------------------------------------------------- drawing
+
+  function defs(svg) {
+    const d = el('defs', {}, svg);
+    const stops = (g, list) => list.forEach(([o, c, op]) => {
+      const s = el('stop', { offset: o, 'stop-color': c }, g);
+      if (op !== undefined) s.setAttribute('stop-opacity', op);
+    });
+
+    stops(el('radialGradient', { id: 'glowGrad' }, d), [['0', '#f7d58e', 0.75], ['1', '#f7d58e', 0]]);
+    stops(el('linearGradient', { id: 'goldband', x1: 0, x2: 1 }, d),
+      [['0', '#f0d590'], ['.5', '#d1aa58'], ['1', '#a98140']]);
+    stops(el('radialGradient', { id: 'peonyA', cx: '.5', cy: '.55', r: '.6' }, d),
+      [['0', '#d98c9e'], ['.55', '#efbcc8'], ['1', '#fae0e6']]);
+    stops(el('radialGradient', { id: 'peonyB', cx: '.5', cy: '.55', r: '.6' }, d),
+      [['0', '#e9d3c0'], ['.55', '#f8ece0'], ['1', '#ffffff']]);
+
+    for (const [id, c] of [['sideBottom', C.bottom], ['sideTop', C.top]]) {
+      stops(el('linearGradient', { id, x1: 0, x2: 1 }, d), [
+        ['0', light(c, 0.35)], ['.18', light(c, 0.18)], ['.6', c], ['1', dark(c, 0.16)]
+      ]);
+    }
+
+    const blur = el('filter', { id: 'soft', x: '-20%', y: '-60%', width: '140%', height: '220%' }, d);
+    el('feGaussianBlur', { stdDeviation: 4 }, blur);
+  }
+
+  function plate(g) {
+    const { y, rx } = PLATE;
+    const ry = rx * 0.1;
+    el('ellipse', { cx: CX + 4, cy: f1(y + ry + 4), rx: f1(rx * 1.02), ry: f1(ry * 1.3), fill: C.shadow, opacity: 0.2, filter: 'url(#soft)' }, g);
+    el('path', { d: `M${CX - rx},${y} A${rx},${f1(ry)} 0 0 0 ${CX + rx},${y} V${y + 5} A${rx},${f1(ry)} 0 0 1 ${CX - rx},${y + 5} Z`, fill: C.plateRim }, g);
+    el('ellipse', { cx: CX, cy: y, rx, ry: f1(ry), fill: C.plate }, g);
+  }
+
+  function tier(g, t, color, gradId) {
+    const ry = RY(t.rx);
+    el('path', {
+      d: `M${CX - t.rx},${t.y} V${t.y + t.h} A${t.rx},${f1(ry)} 0 0 0 ${CX + t.rx},${t.y + t.h} V${t.y} Z`,
+      fill: `url(#${gradId})`
+    }, g);
+    el('ellipse', { cx: CX, cy: t.y, rx: t.rx, ry: f1(ry), fill: light(color, 0.28) }, g);
+    el('ellipse', { cx: f1(CX - t.rx * 0.15), cy: f1(t.y - ry * 0.1), rx: f1(t.rx * 0.6), ry: f1(ry * 0.45), fill: '#ffffff', opacity: 0.22 }, g);
+  }
+
+  function baseShadow(g, t) {
+    const ry = RY(t.rx);
+    el('ellipse', { cx: f1(CX + t.rx * 0.06), cy: f1(t.y + t.h + ry * 0.25), rx: t.rx, ry: f1(ry), fill: '#4a2f40', opacity: 0.16, filter: 'url(#soft)' }, g);
+  }
+
+  function band(g, t, offset, w) {
+    const ry = f1(RY(t.rx));
+    const y = t.y + t.h - offset;
+    el('path', {
+      d: `M${CX - t.rx},${y} A${t.rx},${ry} 0 0 0 ${CX + t.rx},${y} V${y + w} A${t.rx},${ry} 0 0 1 ${CX - t.rx},${y + w} Z`,
+      fill: 'url(#goldband)'
+    }, g);
+  }
+
+  function sprinkles(g, t, n, seed, bottomGap) {
+    const r = prng(seed);
+    const ry = RY(t.rx);
+    for (let i = 0; i < n; i++) {
+      const x = CX - t.rx * 0.9 + r() * t.rx * 1.8;
+      const top = frontY(CX, t.y, t.rx, ry, x) + 12;
+      const y = top + r() * Math.max(0, t.y + t.h - bottomGap - top);
+      const color = C.sprinkles[Math.floor(r() * C.sprinkles.length)];
+      el('rect', {
+        x: f1(x), y: f1(y), width: 5.5, height: 2, rx: 1, fill: color,
+        transform: `rotate(${Math.round(r() * 180)} ${f1(x)} ${f1(y)})`
+      }, g);
+    }
+  }
+
+  function drip(g, t, color, seed) {
+    const r = prng(seed);
+    const ry = RY(t.rx);
+    const lengths = [8, 14, 20, 11, 24, 9];
+    const pts = spread(Math.floor(t.rx / 6), CX - t.rx, CX + t.rx);
+    let d = `M${CX - t.rx},${t.y}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const x0 = pts[i];
+      const x1 = pts[i + 1];
+      const L = lengths[Math.floor(r() * lengths.length)];
+      const y0 = frontY(CX, t.y, t.rx, ry, x0);
+      const y1 = frontY(CX, t.y, t.rx, ry, x1);
+      const w = x1 - x0;
+      d += ` L${f1(x0)},${f1(y0 + 3)} C${f1(x0 + w * 0.15)},${f1(y0 + 3)} ${f1(x0 + w * 0.1)},${f1(y0 + L)} ${f1(x0 + w * 0.5)},${f1(y0 + L)}` +
+           ` C${f1(x0 + w * 0.9)},${f1(y0 + L)} ${f1(x0 + w * 0.85)},${f1(y1 + 3)} ${f1(x1)},${f1(y1 + 3)}`;
+    }
+    d += ` L${CX + t.rx},${t.y} A${t.rx},${f1(ry)} 0 0 0 ${CX - t.rx},${t.y} Z`;
+    el('path', { d, fill: color }, g);
+    el('ellipse', { cx: CX, cy: t.y, rx: t.rx, ry: f1(ry), fill: light(color, 0.25) }, g);
+    const xa = CX - t.rx * 0.8;
+    const xb = CX - t.rx * 0.2;
+    el('path', {
+      d: `M${f1(xa)},${f1(frontY(CX, t.y, t.rx, ry, xa) + 3)} A${t.rx},${f1(ry)} 0 0 0 ${f1(xb)},${f1(frontY(CX, t.y, t.rx, ry, xb) + 3)}`,
+      fill: 'none', stroke: '#ffffff', 'stroke-width': 1.6, opacity: 0.55, 'stroke-linecap': 'round'
+    }, g);
+  }
+
+  function peony(g, x, y, r, grad, rot) {
+    el('ellipse', { cx: x + 1.5, cy: f1(y + r * 0.55), rx: r, ry: f1(r * 0.45), fill: '#4a2f40', opacity: 0.14, filter: 'url(#soft)' }, g);
+    const p = el('g', { transform: `rotate(${rot} ${x} ${y})` }, g);
+    for (let k = 0; k < 8; k++) {
+      el('ellipse', { cx: x, cy: f1(y - r * 0.55), rx: f1(r * 0.5), ry: f1(r * 0.55), fill: `url(#${grad})`, transform: `rotate(${45 * k} ${x} ${y})` }, p);
+    }
+    for (let k = 0; k < 5; k++) {
+      el('ellipse', { cx: x, cy: f1(y - r * 0.3), rx: f1(r * 0.36), ry: f1(r * 0.38), fill: `url(#${grad})`, opacity: 0.95, transform: `rotate(${72 * k + 20} ${x} ${y})` }, p);
+    }
+    el('circle', { cx: x, cy: y, r: f1(r * 0.22), fill: grad === 'peonyA' ? '#c97488' : '#d9c2ab', opacity: 0.85 }, p);
+  }
+
+  function leaf(g, x, y, L, ang) {
+    const tr = `rotate(${ang} ${x} ${y})`;
+    el('path', { d: `M${x},${y} Q${f1(x + L * 0.5)},${f1(y - L * 0.3)} ${x + L},${y} Q${f1(x + L * 0.5)},${f1(y + L * 0.3)} ${x},${y} Z`, fill: C.leaf, transform: tr }, g);
+    el('path', { d: `M${x},${y} L${f1(x + L * 0.8)},${y}`, stroke: dark(C.leaf, 0.25), 'stroke-width': 0.7, opacity: 0.7, transform: tr }, g);
+  }
+
+  // Candle positions on the top tier: one row for few candles, two staggered rows otherwise.
+  function candleLayout(n) {
+    const ry = RY(TOP.rx);
+    if (n <= 5) {
+      const w = n === 1 ? 0 : TOP.rx * Math.min(0.62, 0.16 * (n - 1));
+      return spread(n, CX - w, CX + w).map((x) => ({ x, base: TOP.y + ry * 0.05, h: 38, back: false }));
+    }
+    return spread(n, CX - TOP.rx * 0.74, CX + TOP.rx * 0.74).map((x, i) => {
+      const back = i % 2 === 1;
+      return { x, base: back ? TOP.y - ry * 0.4 : TOP.y + ry * 0.3, h: back ? 40 : 35, back };
+    });
+  }
+
+  function drawCandle(g, c, color) {
+    const { x, base, h } = c;
+    const top = base - h;
+    const node = el('g', { class: 'candle' }, g);
+    el('circle', { class: 'glow', cx: f1(x), cy: f1(top - 3.5 - 7), r: 13, fill: 'url(#glowGrad)' }, node);
+    el('ellipse', { cx: f1(x), cy: f1(base + 0.5), rx: 4, ry: 1.3, fill: '#4a2f40', opacity: 0.15 }, node);
+    el('rect', { x: f1(x - 2.5), y: f1(top), width: 5, height: h, rx: 1.4, fill: color }, node);
+    el('rect', { x: f1(x + 0.6), y: f1(top), width: 1.9, height: h, rx: 0.9, fill: dark(color, 0.12) }, node);
+    el('rect', { x: f1(x - 1.8), y: f1(top + 2), width: 1, height: h - 4, rx: 0.5, fill: '#ffffff', opacity: 0.7 }, node);
+    el('line', { class: 'wick', x1: f1(x), y1: f1(top), x2: f1(x), y2: f1(top - 4.5) }, node);
+
+    const fb = top - 3.5; // flame base
+    const s = 0.8;
+    const p = f1;
+    const flame = el('g', { class: 'flame' }, node);
+    const inner = el('g', { class: 'flame-inner' }, flame);
+    el('path', {
+      class: 'flame-outer',
+      d: `M${p(x)},${p(fb - 21 * s)} C${p(x + 6.5 * s)},${p(fb - 12 * s)} ${p(x + 7 * s)},${p(fb - 4 * s)} ${p(x)},${p(fb)} ` +
+         `C${p(x - 7 * s)},${p(fb - 4 * s)} ${p(x - 6.5 * s)},${p(fb - 12 * s)} ${p(x)},${p(fb - 21 * s)} Z`
+    }, inner);
+    el('path', {
+      class: 'flame-core',
+      d: `M${p(x)},${p(fb - 11 * s)} C${p(x + 3 * s)},${p(fb - 6 * s)} ${p(x + 3.5 * s)},${p(fb - 2 * s)} ${p(x)},${p(fb)} ` +
+         `C${p(x - 3.5 * s)},${p(fb - 2 * s)} ${p(x - 3 * s)},${p(fb - 6 * s)} ${p(x)},${p(fb - 11 * s)} Z`
+    }, inner);
+    return { g: node, x, wickTop: top - 4.5 };
   }
 
   function buildCake() {
     const svg = el('svg', {
-      viewBox: `0 0 ${VIEW_W} ${VIEW_H}`,
+      viewBox: VIEWBOX,
       role: 'group',
       'aria-label': `Geburtstagstorte mit ${CANDLES} Kerze${CANDLES === 1 ? '' : 'n'}`,
       focusable: 'false'
     });
+    defs(svg);
+    const cake = el('g', {}, svg);
 
-    const defs = el('defs', {}, svg);
-    const grad = el('radialGradient', { id: 'glowGrad' }, defs);
-    el('stop', { offset: '0%', 'stop-color': '#ffe7a3', 'stop-opacity': '0.9' }, grad);
-    el('stop', { offset: '100%', 'stop-color': '#ffe7a3', 'stop-opacity': '0' }, grad);
+    plate(cake);
+    tier(cake, BOTTOM, C.bottom, 'sideBottom');
+    sprinkles(cake, BOTTOM, 40, 2, 18);
+    band(cake, BOTTOM, 14, 2.4);
+    baseShadow(cake, TOP);
+    tier(cake, TOP, C.top, 'sideTop');
+    drip(cake, TOP, C.drip, 4);
 
-    const clipBottom = el('clipPath', { id: 'clipBottom' }, defs);
-    el('rect', { x: BOTTOM.x, y: BOTTOM.y, width: BOTTOM.w, height: BOTTOM.h, rx: 14 }, clipBottom);
-    const clipTop = el('clipPath', { id: 'clipTop' }, defs);
-    el('rect', { x: TOP.x, y: TOP.y, width: TOP.w, height: TOP.h, rx: 12 }, clipTop);
+    peony(cake, CX - 84, 214, 13, 'peonyA', 0);
+    peony(cake, CX - 64, 220, 9, 'peonyB', 20);
+    leaf(cake, CX - 100, 218, 16, 160);
+    leaf(cake, CX - 56, 222, 14, 20);
 
-    // Plate
-    el('ellipse', { class: 'plate', cx: 150, cy: BOTTOM.y + BOTTOM.h + 2, rx: 140, ry: 10 }, svg);
-
-    // Bottom tier
-    const gBottom = el('g', { 'clip-path': 'url(#clipBottom)' }, svg);
-    el('rect', { class: 'tier-bottom', x: BOTTOM.x, y: BOTTOM.y, width: BOTTOM.w, height: BOTTOM.h }, gBottom);
-    el('rect', { class: 'tier-shade', x: BOTTOM.x, y: BOTTOM.y, width: 26, height: BOTTOM.h }, gBottom);
-    el('path', { class: 'frosting', d: frostingPath(BOTTOM.x, BOTTOM.y, BOTTOM.w, 8, 12) }, gBottom);
-    const dotClasses = ['dot-mint', 'dot-butter', 'dot-pink'];
-    for (let i = 0; i < 11; i++) {
-      el('circle', {
-        class: dotClasses[i % dotClasses.length],
-        cx: BOTTOM.x + 20 + i * ((BOTTOM.w - 40) / 10),
-        cy: BOTTOM.y + 54,
-        r: 4
-      }, gBottom);
-    }
-
-    // Top tier
-    const gTop = el('g', { 'clip-path': 'url(#clipTop)' }, svg);
-    el('rect', { class: 'tier-top', x: TOP.x, y: TOP.y, width: TOP.w, height: TOP.h }, gTop);
-    el('rect', { class: 'tier-shade', x: TOP.x, y: TOP.y, width: 18, height: TOP.h }, gTop);
-    el('path', { class: 'frosting', d: frostingPath(TOP.x, TOP.y, TOP.w, 7, 8) }, gTop);
-    const topDots = ['dot-lavender', 'dot-butter', 'dot-mint'];
-    for (let i = 0; i < 7; i++) {
-      el('circle', {
-        class: topDots[i % topDots.length],
-        cx: TOP.x + 18 + i * ((TOP.w - 36) / 6),
-        cy: TOP.y + 44,
-        r: 3.5
-      }, gTop);
-    }
-
-    // Candles
-    const xs = candleXs(CANDLES);
-    const spacing = CANDLES > 1 ? xs[1] - xs[0] : 60;
-    const hitW = Math.min(spacing, 48);
-    // Slimmer candles and flames when many candles share the tier.
-    const fs = Math.min(1, spacing / 14);
-    const CANDLE_W = Math.max(4.5, 7 * fs);
-    const edge = CANDLES > 1 ? 14 : 0; // outermost targets reach a bit further out
-    reach = Math.max(spacing * 1.5, 26); // forgiving taps, see nearestLit()
+    // Candles: back row first so the front row overlaps it.
+    const layout = candleLayout(CANDLES).map((c, i) => ({ ...c, i }));
     const gCandles = el('g', {}, svg);
+    const drawn = new Array(CANDLES);
+    [...layout]
+      .sort((a, b) => (a.back === b.back ? a.x - b.x : a.back ? -1 : 1))
+      .forEach((c) => { drawn[c.i] = drawCandle(gCandles, c, C.candles[c.i % C.candles.length]); });
+
+    // Invisible tap targets: one column per candle (x positions are unique).
+    const spacing = CANDLES > 1 ? layout[1].x - layout[0].x : 60;
+    const hitW = Math.min(spacing, 44);
+    const edge = CANDLES > 1 ? 14 : 0;
+    reach = Math.max(spacing * 1.6, 24);
     const gHits = el('g', {}, svg);
+    const hitTop = 46;
+    const hitBottom = TOP.y + 4;
 
-    candles = xs.map((x, i) => {
-      const top = TOP.y - CANDLE_H;
-      const wickTop = top - 5;
-      const flameBase = wickTop + 1;
-      const g = el('g', { class: 'candle' }, gCandles);
-
-      el('circle', { class: 'glow', cx: x, cy: flameBase - 9, r: 15 * Math.max(fs, 0.7), fill: 'url(#glowGrad)' }, g);
-      el('rect', {
-        class: `candle-body c-${COLORS[i % COLORS.length]}`,
-        x: x - CANDLE_W / 2, y: top, width: CANDLE_W, height: CANDLE_H + 4, rx: 2
-      }, g);
-      el('rect', { class: 'candle-shine', x: x - CANDLE_W / 2 + 1.1, y: top + 3, width: 1.4, height: CANDLE_H - 6, rx: 0.8 }, g);
-      el('line', { class: 'wick', x1: x, y1: top, x2: x, y2: wickTop }, g);
-
-      const flame = el('g', { class: 'flame' }, g);
-      const inner = el('g', { class: 'flame-inner' }, flame);
-      const fb = flameBase;
-      el('path', {
-        class: 'flame-outer',
-        d: `M${x},${fb - 20} C${x + 6 * fs},${fb - 11} ${x + 7 * fs},${fb - 4} ${x},${fb} C${x - 7 * fs},${fb - 4} ${x - 6 * fs},${fb - 11} ${x},${fb - 20} Z`
-      }, inner);
-      el('path', {
-        class: 'flame-core',
-        d: `M${x},${fb - 11} C${x + 3 * fs},${fb - 6} ${x + 3.5 * fs},${fb - 2} ${x},${fb} C${x - 3.5 * fs},${fb - 2} ${x - 3 * fs},${fb - 6} ${x},${fb - 11} Z`
-      }, inner);
-
-      // Large invisible tap target: from well above the flame down to the tier top.
+    candles = drawn.map((d, i) => {
       const hit = el('g', {
         class: 'hit',
         role: 'button',
@@ -172,14 +318,14 @@
       const right = i === CANDLES - 1 ? edge : 0;
       el('rect', {
         class: 'hit-area',
-        x: x - hitW / 2 + 0.5 - left,
-        y: 10,
-        width: hitW - 1 + left + right,
-        height: TOP.y,
+        x: f1(d.x - hitW / 2 + 0.5 - left),
+        y: hitTop,
+        width: f1(hitW - 1 + left + right),
+        height: hitBottom - hitTop,
         rx: 6
       }, hit);
 
-      const candle = { g, hit, flame, inner, x, wickTop, lit: true };
+      const candle = { ...d, hit, lit: true };
       hit.addEventListener('click', () => {
         const target = nearestLit(candle);
         if (target) blowOut(target);
@@ -210,6 +356,8 @@
     return best;
   }
 
+  // ---------------------------------------------------------------- behaviour
+
   function randomizeFlicker(c) {
     c.g.style.setProperty('--delay', `${rand(-1.5, 0).toFixed(2)}s`);
     c.g.style.setProperty('--dur', `${rand(0.9, 1.6).toFixed(2)}s`);
@@ -217,7 +365,9 @@
 
   function updateStatus() {
     if (litCount === 0) {
-      statusEl.textContent = 'Alle Kerzen sind aus. Alles Gute!';
+      statusEl.textContent = 'Alle Kerzen sind aus';
+    } else if (litCount === candles.length) {
+      statusEl.textContent = 'Tippe auf jede Flamme';
     } else {
       statusEl.textContent = litCount === 1 ? 'Noch 1 Kerze' : `Noch ${litCount} Kerzen`;
     }
@@ -233,7 +383,7 @@
     if (reducedMotion() || !svgRoot) return;
     const g = el('g', { class: 'smoke' }, svgRoot);
     for (let i = 0; i < 3; i++) {
-      const puff = el('circle', { class: 'smoke-puff', cx: c.x, cy: c.wickTop - 2, r: 3 + i }, g);
+      const puff = el('circle', { class: 'smoke-puff', cx: f1(c.x), cy: f1(c.wickTop - 2), r: 2.5 + i }, g);
       puff.style.setProperty('--delay', `${i * 0.12}s`);
       puff.style.setProperty('--dx', `${rand(-8, 8).toFixed(1)}px`);
     }
