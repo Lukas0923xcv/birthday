@@ -155,6 +155,9 @@ async function finalChecks(page, problems, label) {
         check(await page.locator('#wish').isVisible(), 'wish screen opens');
         await page.locator('#wish-input').tap();
         await page.keyboard.type('Einmal Polarlichter sehen'); // like typing on the phone keyboard
+        await page.keyboard.press('Enter');
+        check(!(await page.locator('#wish-candle').evaluate((b) => b.classList.contains('out'))), 'Enter in the wish field does not blow out the candle');
+        check(await page.evaluate(() => document.activeElement.id !== 'wish-input'), 'Enter closes the keyboard (field loses focus)');
         await page.waitForTimeout(400);
         await page.screenshot({ path: path.join(OUT, 'wish.png') });
         await page.locator('#wish-candle').tap();

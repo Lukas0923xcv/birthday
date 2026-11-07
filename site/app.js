@@ -675,8 +675,9 @@
     psTab.addEventListener('click', () => togglePs());
     wishOpenBtn.addEventListener('click', openWish);
     wishCandle.addEventListener('click', blowWish);
+    // Enter only closes the on-screen keyboard; the candle is blown out by tapping it.
     wishInput.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') { ev.preventDefault(); blowWish(); }
+      if (ev.key === 'Enter') { ev.preventDefault(); wishInput.blur(); }
     });
     wishBack.addEventListener('click', closeWish);
     document.addEventListener('keydown', (ev) => {
