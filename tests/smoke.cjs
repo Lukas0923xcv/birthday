@@ -87,7 +87,7 @@ async function envelopeToLetter(page, label, { keyboard = false, maxSecs = 2.5 }
   await page.waitForSelector('#letter.open', { timeout: 4000 });
   await page.waitForSelector('#envelope-screen', { state: 'hidden', timeout: 3000 });
   const title = (await page.textContent('#letter-title')).trim();
-  check(/Alles Gute, .+! 🎉/.test(title), `${label}: letter unfolds, title "${title}"`);
+  check(/Alles Gute, .+!\s🎉/.test(title), `${label}: letter unfolds, title "${title}"`);
 }
 
 async function finalChecks(page, problems, label) {

@@ -75,7 +75,7 @@ git -C ~/birthday archive --format=tar.gz --prefix=birthday/ HEAD > /tmp/birthda
 
 ```ini
 HER_NAME="…"          # „Alles Gute zum Geburtstag, …! 🎉“
-MESSAGE="…"           # Text auf der Karte, \n = Zeilenumbruch
+MESSAGE="…"           # kurze Nachricht oben im Brief, \n = Zeilenumbruch; leer lassen ("") geht auch
 YOUR_NAME="…"         # „– …“
 CANDLES=9             # 1–15
 DOMAIN="geburtstag.example.ch"   # ohne https://, für og:image/og:url

@@ -48,7 +48,7 @@ load_config() {
 
   [[ -n "$HER_NAME" ]]  || die "HER_NAME is empty in $SITE_ENV"
   [[ -n "$YOUR_NAME" ]] || die "YOUR_NAME is empty in $SITE_ENV"
-  [[ -n "$MESSAGE" ]]   || die "MESSAGE is empty in $SITE_ENV"
+  # MESSAGE is optional: with a letter.txt it can stay empty.
   if ! [[ "$CANDLES" =~ ^[0-9]{1,2}$ ]] || (( 10#$CANDLES < 1 || 10#$CANDLES > 15 )); then
     die "CANDLES must be a whole number from 1 to 15 (got '$CANDLES')"
   fi

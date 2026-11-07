@@ -450,6 +450,9 @@ body::before {
   overflow-wrap: anywhere;
 }
 
+.letter-message:empty { display: none; }
+.nowrap { white-space: nowrap; }
+
 .letter-body { text-align: left; }
 .letter-body:empty { display: none; }
 .letter-body p:first-child { margin-top: 1.4rem; }
