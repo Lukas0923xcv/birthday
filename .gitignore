@@ -1,5 +1,6 @@
 # Personal config — never commit
 site.env
+letter.txt
 *.env
 !site.env.example
 

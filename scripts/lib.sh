@@ -7,6 +7,7 @@ set -Eeuo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SITE_SRC="$REPO_DIR/site"
 SITE_ENV="${SITE_ENV:-$REPO_DIR/site.env}"
+LETTER_FILE="${LETTER_FILE:-$(dirname "$SITE_ENV")/letter.txt}"
 WEB_ROOT="${WEB_ROOT:-/var/www/birthday}"
 
 NPM_IP="10.0.100.10"
@@ -68,8 +69,16 @@ sub esc {
 BEGIN {
   %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION);
   $v{MESSAGE} =~ s/\\n/<br>/g;   # a literal \n in site.env becomes a line break
+
+  # Optional long letter (letter.txt): blank line = new paragraph, newline = <br>.
+  my $l = $ENV{B_LETTER} // '';
+  $l =~ s/\r//g;
+  $l =~ s/^\s+|\s+$//g;
+  my @paras = grep { length } map { my $p = $_; $p =~ s/^\s+|\s+$//g; $p } split /\n[ \t]*\n/, $l;
+  $v{LETTER} = join "\n        ", map { my $p = esc($_); $p =~ s/\n/<br>/g; "<p>$p</p>" } @paras;
+  $v{LETTER_HIDDEN} = @paras ? '' : ' hidden';
 }
-s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION)__/$v{$1}/g;
+s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER_HIDDEN|LETTER)__/$v{$1}/g;
 PERL
 
 # build_site OUT_DIR  -> writes the finished site into OUT_DIR, sets VERSION.
@@ -90,7 +99,8 @@ build_site() {
   local hash
   hash="$(
     { cat "$SITE_SRC"/index.html "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/og.svg "$SITE_SRC"/favicon.svg "$SITE_SRC"/fonts/*.woff2
-      printf '%s\0' "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN"; } | sha256sum | cut -c1-8
+      printf '%s\0' "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN"
+      if [[ -f "$LETTER_FILE" ]]; then cat "$LETTER_FILE"; fi; } | sha256sum | cut -c1-8
   )"
   VERSION="$(date -u +%Y%m%d%H%M%S)-$hash"
 
@@ -100,11 +110,17 @@ build_site() {
   mkdir -p "$out/fonts"
   cp "$SITE_SRC"/fonts/*.woff2 "$out/fonts/"
 
+  local letter=""
+  if [[ -f "$LETTER_FILE" ]]; then
+    letter="$(cat "$LETTER_FILE")"
+    log "Using letter from $LETTER_FILE"
+  fi
+
   B_HER_NAME="$HER_NAME" B_YOUR_NAME="$YOUR_NAME" B_MESSAGE="$MESSAGE" \
-  B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" \
+  B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" B_LETTER="$letter" \
     perl -pe "$SUBST_PERL" "$SITE_SRC/index.html" > "$out/index.html"
 
-  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION)__' "$out/index.html"; then
+  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|LETTER_HIDDEN)__' "$out/index.html"; then
     die "Placeholder left in index.html after substitution."
   fi
 

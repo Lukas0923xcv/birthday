@@ -32,14 +32,33 @@
   <script src="/app.js?v=__VERSION__" defer></script>
 </head>
 <body data-candles="__CANDLES__">
+  <section class="envelope-screen" id="envelope-screen">
+    <button type="button" class="envelope" id="envelope" aria-label="Umschlag öffnen">
+      <span class="env-body" aria-hidden="true"></span>
+      <span class="env-letter" aria-hidden="true"></span>
+      <span class="env-pocket" aria-hidden="true"></span>
+      <span class="env-flap" aria-hidden="true"></span>
+      <span class="env-seal" aria-hidden="true">
+        <svg viewBox="0 0 24 24" focusable="false"><g fill="#f3d9a0"><ellipse cx="12" cy="6.6" rx="3" ry="3.6"/><ellipse cx="12" cy="6.6" rx="3" ry="3.6" transform="rotate(72 12 12)"/><ellipse cx="12" cy="6.6" rx="3" ry="3.6" transform="rotate(144 12 12)"/><ellipse cx="12" cy="6.6" rx="3" ry="3.6" transform="rotate(216 12 12)"/><ellipse cx="12" cy="6.6" rx="3" ry="3.6" transform="rotate(288 12 12)"/></g><circle cx="12" cy="12" r="2.2" fill="#8c4a58"/></svg>
+      </span>
+      <span class="env-to">Für __HER_NAME__</span>
+    </button>
+    <p class="kicker env-hint">Tippe, um ihn zu öffnen</p>
+    <noscript>
+      <p class="noscript">Alles Gute, __HER_NAME__! 🎉<br>__MESSAGE__<br>– __YOUR_NAME__</p>
+    </noscript>
+  </section>
+
+  <button type="button" class="sound" id="sound" aria-pressed="false" aria-label="Musik ausschalten" hidden>
+    <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 8.8a4.5 4.5 0 0 1 0 6.4M17.8 6.5a7.8 7.8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+  </button>
+
   <main class="stage">
     <p class="kicker">Für dich</p>
     <h1 class="title">Wünsch dir etwas.</h1>
     <div class="cake" id="cake"></div>
     <p class="status" id="status" aria-live="polite">Tippe auf jede Flamme</p>
-    <noscript>
-      <p class="noscript">Alles Gute, __HER_NAME__! 🎉<br>__MESSAGE__<br>– __YOUR_NAME__</p>
-    </noscript>
   </main>
 
   <canvas class="confetti" id="confetti" aria-hidden="true" hidden></canvas>
@@ -51,8 +70,19 @@
       <div class="rule" aria-hidden="true"></div>
       <p class="card-message">__MESSAGE__</p>
       <p class="card-signature">– __YOUR_NAME__</p>
-      <button type="button" class="again" id="again">Nochmal anzünden</button>
+      <div class="card-actions">
+        <button type="button" class="read-more" id="read-more"__LETTER_HIDDEN__>Weiterlesen</button>
+        <button type="button" class="again" id="again">Nochmal anzünden</button>
+      </div>
     </div>
+  </section>
+
+  <section class="letter" id="letter" role="dialog" aria-label="Brief" hidden>
+    <article class="letter-paper" id="letter-paper" tabindex="-1">
+      <div class="letter-body">__LETTER__</div>
+      <p class="letter-signature">– __YOUR_NAME__</p>
+      <button type="button" class="letter-close" id="letter-close">Schliessen</button>
+    </article>
   </section>
 </body>
 </html>

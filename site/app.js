@@ -40,6 +40,13 @@
   const cardInner = document.getElementById('card-inner');
   const againBtn = document.getElementById('again');
   const canvas = document.getElementById('confetti');
+  const envScreen = document.getElementById('envelope-screen');
+  const envButton = document.getElementById('envelope');
+  const soundBtn = document.getElementById('sound');
+  const readMoreBtn = document.getElementById('read-more');
+  const letterEl = document.getElementById('letter');
+  const letterPaper = document.getElementById('letter-paper');
+  const letterClose = document.getElementById('letter-close');
 
   // Geometry (SVG user units).
   const CX = 160;
@@ -358,6 +365,117 @@
     return best;
   }
 
+  // ---------------------------------------------------------------- music
+  // "Happy Birthday" (public domain) as a soft music box, synthesised with
+  // the Web Audio API — no audio file. Starts on the envelope tap (browsers
+  // only allow sound after a user gesture) and plays again with the card.
+
+  const Music = (() => {
+    const BEAT = 0.52; // seconds
+    // [MIDI note, beats]; one octave up for a music-box sound.
+    const MELODY = [
+      [79, 0.75], [79, 0.25], [81, 1], [79, 1], [84, 1], [83, 2],
+      [79, 0.75], [79, 0.25], [81, 1], [79, 1], [86, 1], [84, 2],
+      [79, 0.75], [79, 0.25], [91, 1], [88, 1], [84, 1], [83, 1], [81, 2.5],
+      [89, 0.75], [89, 0.25], [88, 1], [84, 1], [86, 1], [84, 3]
+    ];
+    // [beat, MIDI notes] soft accompaniment.
+    const BASS = [
+      [1, [60, 67]], [4, [55, 62]], [7, [55, 65]], [10, [60, 64]],
+      [13, [60, 67]], [16, [53, 60]], [17.5, [53, 57]], [20.5, [60, 64]], [22.5, [55, 62]], [23.5, [48, 60]]
+    ];
+    const LENGTH = (MELODY.reduce((a, [, b]) => a + b, 0) + 2) * BEAT;
+
+    let ctx = null;
+    let master = null;
+    let muted = false;
+    let busyUntil = 0;
+
+    const freq = (m) => 440 * 2 ** ((m - 69) / 12);
+
+    function impulse(seconds) {
+      const len = Math.floor(ctx.sampleRate * seconds);
+      const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = buf.getChannelData(ch);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6;
+      }
+      return buf;
+    }
+
+    function init() {
+      if (ctx) return true;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      try {
+        // iOS: play even when the ring/silent switch is on silent (Safari 16.4+).
+        if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      } catch (_) { /* ignore */ }
+      try {
+        ctx = new AC();
+        master = ctx.createGain();
+        master.gain.value = 0.32;
+        const verb = ctx.createConvolver();
+        verb.buffer = impulse(2.4);
+        const wet = ctx.createGain();
+        wet.gain.value = 0.35;
+        master.connect(ctx.destination);
+        master.connect(verb);
+        verb.connect(wet);
+        wet.connect(ctx.destination);
+        return true;
+      } catch (_) {
+        ctx = null;
+        return false;
+      }
+    }
+
+    // One music-box tine: a few sine partials with a quick attack and long decay.
+    function tine(t, midi, vel) {
+      const f = freq(midi);
+      for (const [mult, amp, decay] of [[1, 1, 1.8], [2, 0.3, 0.9], [3, 0.08, 0.5], [4.2, 0.05, 0.25]]) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = f * mult;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(vel * amp, t + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(t);
+        osc.stop(t + decay + 0.05);
+      }
+    }
+
+    function play() {
+      if (!ctx || muted) return;
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+      if (now < busyUntil) return; // still playing
+      const t0 = now + 0.15;
+      let beat = 0;
+      for (const [m, b] of MELODY) {
+        tine(t0 + beat * BEAT, m, 0.22);
+        beat += b;
+      }
+      for (const [b, notes] of BASS) notes.forEach((m) => tine(t0 + b * BEAT, m, 0.07));
+      busyUntil = t0 + LENGTH;
+    }
+
+    function setMuted(on) {
+      muted = on;
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      master.gain.cancelScheduledValues(t);
+      master.gain.setValueAtTime(master.gain.value, t);
+      master.gain.linearRampToValueAtTime(on ? 0 : 0.32, t + 0.25);
+      if (on) busyUntil = 0;
+    }
+
+    return { init, play, setMuted, get muted() { return muted; } };
+  })();
+
   // ---------------------------------------------------------------- behaviour
 
   function randomizeFlicker(c) {
@@ -440,6 +558,7 @@
   }
 
   function showCard() {
+    Music.play();
     cardEl.hidden = false;
     // Next frame so the opacity transition runs.
     window.requestAnimationFrame(() => {
@@ -453,6 +572,45 @@
   function hideCard() {
     cardEl.classList.remove('show');
     cardEl.hidden = true;
+    closeLetter(false);
+  }
+
+  // ---------------------------------------------------------------- letter
+
+  function openLetter() {
+    letterEl.hidden = false;
+    letterEl.scrollTop = 0;
+    letterEl.classList.remove('open');
+    void letterEl.offsetWidth; // restart the unfold animation
+    letterEl.classList.add('open');
+    letterPaper.focus({ preventScroll: true });
+  }
+
+  function closeLetter(restoreFocus = true) {
+    if (letterEl.hidden) return;
+    letterEl.classList.remove('open');
+    letterEl.hidden = true;
+    if (restoreFocus) readMoreBtn.focus({ preventScroll: true });
+  }
+
+  // ---------------------------------------------------------------- envelope
+
+  // ev.detail === 0 means the button was activated with the keyboard.
+  const viaKeyboard = (ev) => !!ev && ev.detail === 0;
+
+  function openEnvelope(ev) {
+    if (envScreen.classList.contains('open')) return;
+    const keyboard = viaKeyboard(ev);
+    if (Music.init()) {
+      soundBtn.hidden = false;
+      Music.play();
+    }
+    envScreen.classList.add('open');
+    envButton.setAttribute('aria-hidden', 'true');
+    window.setTimeout(() => {
+      envScreen.classList.add('done');
+      if (keyboard && candles[0]) candles[0].hit.focus({ preventScroll: true });
+    }, reducedMotion() ? 50 : 2100);
   }
 
   function runConfetti(done) {
@@ -525,7 +683,7 @@
     confettiFrame = window.requestAnimationFrame(frame);
   }
 
-  function reset() {
+  function reset(focusFirst) {
     clearTimers();
     hideCard();
     canvas.hidden = true;
@@ -540,7 +698,8 @@
     });
     litCount = candles.length;
     updateStatus();
-    if (candles[0]) candles[0].hit.focus({ preventScroll: true });
+    if (focusFirst && candles[0]) candles[0].hit.focus({ preventScroll: true });
+    else if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   }
 
   function init() {
@@ -548,7 +707,23 @@
     candles.forEach(randomizeFlicker);
     litCount = candles.length;
     updateStatus();
-    againBtn.addEventListener('click', reset);
+    againBtn.addEventListener('click', (ev) => reset(viaKeyboard(ev)));
+
+    envButton.addEventListener('click', openEnvelope);
+
+    soundBtn.addEventListener('click', () => {
+      const off = !Music.muted;
+      Music.setMuted(off);
+      soundBtn.setAttribute('aria-pressed', String(off));
+      soundBtn.setAttribute('aria-label', off ? 'Musik einschalten' : 'Musik ausschalten');
+    });
+
+    readMoreBtn.addEventListener('click', openLetter);
+    letterClose.addEventListener('click', () => closeLetter());
+    letterEl.addEventListener('click', (ev) => { if (ev.target === letterEl) closeLetter(); });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && !letterEl.hidden) closeLetter();
+    });
   }
 
   init();

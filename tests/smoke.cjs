@@ -49,7 +49,21 @@ async function openPage(browser, opts = {}) {
   check(resp && resp.status() === 200, `GET ${TARGET} -> 200`);
   check(!!(resp && resp.headers()['content-security-policy']), 'CSP header present');
   await page.waitForSelector('#cake svg .hit');
+  if (opts.envelope !== false) await openEnvelope(page, opts.keyboard);
   return { context, page, problems };
+}
+
+async function openEnvelope(page, keyboard) {
+  const to = (await page.textContent('.env-to')).trim();
+  check(/^Für .+/.test(to) && (await page.locator('#envelope').isVisible()), `envelope shown ("${to}")`);
+  if (keyboard) {
+    await page.keyboard.press('Tab');
+    check(await page.evaluate(() => document.activeElement.id === 'envelope'), 'Tab focuses the envelope');
+    await page.keyboard.press('Enter');
+  }
+  else await page.locator('#envelope').tap({ force: true }); // it floats, so never "stable"
+  await page.waitForSelector('#envelope-screen', { state: 'hidden', timeout: 4000 });
+  check(true, 'envelope opened and faded out');
 }
 
 async function blowAllByTap(page) {
@@ -75,6 +89,11 @@ async function finalChecks(page, problems, label) {
   console.log('Touch, normal motion (390x844):');
   {
     const { context, page, problems } = await openPage(browser, { scale: 2 });
+    check(await page.locator('#sound').isVisible(), 'sound button shown after opening');
+    await page.locator('#sound').tap();
+    check((await page.getAttribute('#sound', 'aria-pressed')) === 'true', 'sound button mutes');
+    await page.locator('#sound').tap();
+    check((await page.getAttribute('#sound', 'aria-pressed')) === 'false', 'sound button unmutes');
     const expected = Number(await page.getAttribute('body', 'data-candles'));
     check((await page.locator('.candle').count()) === expected, `${expected} candles rendered`);
     check((await page.locator('.flame-inner').first().evaluate((e) => getComputedStyle(e).animationName)) === 'flicker', 'flames flicker');
@@ -108,6 +127,19 @@ async function finalChecks(page, problems, label) {
       if (round === 1) {
         await page.waitForTimeout(900);
         await page.screenshot({ path: path.join(OUT, 'card.png') });
+        if (await page.locator('#read-more').isVisible()) {
+          await page.locator('#read-more').tap();
+          await page.waitForSelector('#letter.open');
+          const paras = await page.locator('.letter-body p').count();
+          check(paras > 0, `letter unfolds (${paras} paragraphs)`);
+          await page.waitForTimeout(1300);
+          await page.screenshot({ path: path.join(OUT, 'letter.png') });
+          await page.locator('#letter-close').tap();
+          check(await page.locator('#letter').isHidden(), 'letter closes');
+          check(await page.evaluate(() => document.activeElement.id === 'read-more'), 'focus back on "Weiterlesen"');
+        } else {
+          console.log('       (no letter.txt: "Weiterlesen" hidden)');
+        }
       }
       await page.locator('#again').tap();
       await page.waitForTimeout(150);
@@ -122,10 +154,9 @@ async function finalChecks(page, problems, label) {
   // ---- Keyboard only ---------------------------------------------------------
   console.log('Keyboard (Enter/Space):');
   {
-    const { context, page, problems } = await openPage(browser);
+    const { context, page, problems } = await openPage(browser, { keyboard: true });
     const n = await page.locator('.hit').count();
-    await page.keyboard.press('Tab');
-    check(await page.evaluate(() => document.activeElement.classList.contains('hit')), 'Tab focuses first candle');
+    check(await page.evaluate(() => document.activeElement.classList.contains('hit')), 'first candle focused after opening the envelope');
     for (let i = 0; i < n; i++) {
       await page.keyboard.press(i % 2 ? 'Space' : 'Enter');
       await page.waitForTimeout(60);
@@ -135,6 +166,7 @@ async function finalChecks(page, problems, label) {
     check(true, 'card appeared');
     await page.waitForTimeout(100);
     await page.keyboard.press('Tab');
+    if (await page.locator('#read-more').isVisible()) await page.keyboard.press('Tab');
     check(await page.evaluate(() => document.activeElement.id === 'again'), 'Tab reaches "Nochmal anzünden"');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(100);
