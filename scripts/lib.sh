@@ -26,7 +26,7 @@ has_systemd() { [[ -d /run/systemd/system ]]; }
 # Parse site.env without executing it. Accepts KEY=value, KEY="value", KEY='value'.
 load_config() {
   [[ -f "$SITE_ENV" ]] || die "Config not found: $SITE_ENV (copy site.env.example to site.env and edit it)."
-  HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS=""
+  HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS="" SECRET="" PHOTO_CAPTION=""
   local line key val n=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
@@ -41,7 +41,7 @@ load_config() {
       val="${val:1:${#val}-2}"
     fi
     case "$key" in
-      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS) printf -v "$key" '%s' "$val" ;;
+      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION) printf -v "$key" '%s' "$val" ;;
       *) warn "$SITE_ENV:$n: unknown key $key (ignored)" ;;
     esac
   done < "$SITE_ENV"
@@ -53,6 +53,9 @@ load_config() {
     die "CANDLES must be a whole number from 1 to 15 (got '$CANDLES')"
   fi
   CANDLES=$((10#$CANDLES))
+  if [[ -n "$SECRET" && ! "$SECRET" =~ ^[A-Za-z0-9_-]{16,64}$ ]]; then
+    die "SECRET must be 16-64 characters of A-Z, a-z, 0-9, - or _ (or empty to generate one)"
+  fi
   DOMAIN="${DOMAIN,,}"
   [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] \
     || die "DOMAIN must be a bare host name like birthday.example.com (no https://, no path), got '$DOMAIN'"
@@ -68,7 +71,7 @@ sub esc {
   return $s;
 }
 BEGIN {
-  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION PS);
+  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION PS SECRET PHOTO_CAPTION);
   $v{MESSAGE} =~ s/\\n/<br>/g;   # a literal \n in site.env becomes a line break
   $v{PS} =~ s/\\n/<br>/g;
   $v{PS_HIDDEN} = length($v{PS}) ? '' : ' hidden';
@@ -76,8 +79,16 @@ BEGIN {
   # Signature: handwritten image if one was provided, otherwise the name in script.
   my $sig = $ENV{B_SIGNATURE_FILE} // '';
   $v{SIGNATURE} = $sig
-    ? qq{<img class="signature-img" src="/$sig?v=$v{VERSION}" alt="– $v{YOUR_NAME}">}
+    ? qq{<img class="signature-img" src="$sig?v=$v{VERSION}" alt="– $v{YOUR_NAME}">}
     : "– $v{YOUR_NAME}";
+
+  # Optional photo (already processed: photo.jpg with known size).
+  my ($pw, $ph) = split / /, ($ENV{B_PHOTO_SIZE} // '');
+  $v{PHOTO} = $pw
+    ? qq{<figure class="photo"><img src="photo.jpg?v=$v{VERSION}" width="$pw" height="$ph" alt="Foto"}
+      . qq{ decoding="async">} . (length $v{PHOTO_CAPTION} ? qq{<figcaption>$v{PHOTO_CAPTION}</figcaption>} : '')
+      . qq{</figure>}
+    : '';
 
   # Optional long letter (letter.txt): blank line = new paragraph, newline = <br>.
   my $l = $ENV{B_LETTER} // '';
@@ -86,7 +97,7 @@ BEGIN {
   my @paras = grep { length } map { my $p = $_; $p =~ s/^\s+|\s+$//g; $p } split /\n[ \t]*\n/, $l;
   $v{LETTER} = join "\n        ", map { my $p = esc($_); $p =~ s/\n/<br>/g; "<p>$p</p>" } @paras;
 }
-s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE)__/$v{$1}/g;
+s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|PHOTO)__/$v{$1}/g;
 PERL
 
 # build_site OUT_DIR  -> writes the finished site into OUT_DIR, sets VERSION.
@@ -101,6 +112,20 @@ build_site() {
     [[ -f "$SITE_SRC/$f" ]] || die "Missing $SITE_SRC/$f"
   done
   compgen -G "$SITE_SRC/fonts/*.woff2" >/dev/null || die "Missing fonts in $SITE_SRC/fonts"
+
+  ensure_secret
+
+  # Optional photo: photo.jpg/.jpeg/.png/.webp next to site.env. It is rotated
+  # upright, scaled to at most 1400 px and stripped of ALL metadata (EXIF incl.
+  # GPS location) before it is published.
+  local photo_src=""
+  for ext in jpg jpeg png webp; do
+    if [[ -f "$CONFIG_DIR/photo.$ext" ]]; then photo_src="$CONFIG_DIR/photo.$ext"; break; fi
+  done
+  if [[ -n "$photo_src" ]]; then
+    IM="$(imagemagick_cmd)" || die "Found $photo_src but ImageMagick is missing (apt install imagemagick)."
+    log "Using photo $photo_src (metadata will be removed)"
+  fi
 
   # Optional handwritten signature: signature.png/.jpg/.jpeg/.webp next to site.env.
   local sig_src="" sig_name="" ext
@@ -119,7 +144,9 @@ build_site() {
     { cat "$SITE_SRC"/index.html "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/og.svg "$SITE_SRC"/favicon.svg "$SITE_SRC"/flower.svg "$SITE_SRC"/fonts/*.woff2
       printf '%s\0' "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN" "$PS"
       if [[ -f "$LETTER_FILE" ]]; then cat "$LETTER_FILE"; fi
-      if [[ -n "$sig_src" ]]; then cat "$sig_src"; fi; } | sha256sum | cut -c1-8
+      if [[ -n "$sig_src" ]]; then cat "$sig_src"; fi
+      if [[ -n "$photo_src" ]]; then cat "$photo_src"; fi
+      printf '%s\0' "$SECRET" "$PHOTO_CAPTION"; } | sha256sum | cut -c1-8
   )"
   VERSION="$(date -u +%Y%m%d%H%M%S)-$hash"
 
@@ -127,6 +154,12 @@ build_site() {
   mkdir -p "$out"
   cp "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/favicon.svg "$SITE_SRC"/og.svg "$SITE_SRC"/flower.svg "$out"/
   if [[ -n "$sig_src" ]]; then cp "$sig_src" "$out/$sig_name"; fi
+  local photo_size=""
+  if [[ -n "$photo_src" ]]; then
+    "$IM" "$photo_src" -auto-orient -resize '1400x1400>' -strip -interlace Plane -quality 82 "$out/photo.jpg" \
+      || die "Could not process $photo_src"
+    photo_size="$("$IM" "$out/photo.jpg" -format '%w %h' info:)"
+  fi
   mkdir -p "$out/fonts"
   cp "$SITE_SRC"/fonts/*.woff2 "$out/fonts/"
 
@@ -138,9 +171,10 @@ build_site() {
 
   B_HER_NAME="$HER_NAME" B_YOUR_NAME="$YOUR_NAME" B_MESSAGE="$MESSAGE" \
   B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" B_LETTER="$letter" B_PS="$PS" B_SIGNATURE_FILE="$sig_name" \
+  B_SECRET="$SECRET" B_PHOTO_CAPTION="$PHOTO_CAPTION" B_PHOTO_SIZE="$photo_size" \
     perl -pe "$SUBST_PERL" "$SITE_SRC/index.html" > "$out/index.html"
 
-  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE)__' "$out/index.html"; then
+  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|PHOTO)__' "$out/index.html"; then
     die "Placeholder left in index.html after substitution."
   fi
 
@@ -160,7 +194,9 @@ deploy_site() {
   old="${WEB_ROOT}.old"
   rm -rf "$new" "$old"
   mkdir -p "$(dirname "$WEB_ROOT")"
-  cp -r "$BUILD_TMP/site" "$new"
+  # The site lives only under /<SECRET>/; the web root itself stays empty (404).
+  mkdir -p "$new"
+  cp -r "$BUILD_TMP/site" "$new/$SECRET"
   chown -R root:root "$new"
   find "$new" -type d -exec chmod 755 {} +
   find "$new" -type f -exec chmod 644 {} +
@@ -168,7 +204,7 @@ deploy_site() {
   if [[ -d "$WEB_ROOT" ]]; then mv "$WEB_ROOT" "$old"; fi
   mv "$new" "$WEB_ROOT"
   rm -rf "$old"
-  log "Site deployed to $WEB_ROOT (version $VERSION)"
+  log "Site deployed to $WEB_ROOT/$SECRET (version $VERSION)"
 }
 
 # Make sure nginx.conf contains exactly one active "server_tokens off;".
@@ -196,15 +232,40 @@ nginx_reload() {
 }
 
 check_title() {
-  local title
+  local title code
   for _ in 1 2 3 4 5; do
-    if title="$(curl -fsS --max-time 5 http://127.0.0.1/ | grep -o '<title>[^<]*</title>')"; then
+    if title="$(curl -fsS --max-time 5 "http://127.0.0.1/$SECRET/" | grep -o '<title>[^<]*</title>')"; then
       log "HTTP check OK: $title"
+      for _ in 1 2 3 4 5; do  # right after a reload old workers may still answer
+        code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1/)"
+        [[ "$code" == "404" ]] && break
+        sleep 1
+      done
+      [[ "$code" == "404" ]] || warn "Expected 404 for the bare domain, got $code"
+      printf '\n  \033[1mLink zum Verschicken:\033[0m  https://%s/%s/\n\n' "$DOMAIN" "$SECRET"
       return 0
     fi
     sleep 1
   done
-  die "HTTP check failed: could not read <title> from http://127.0.0.1/"
+  die "HTTP check failed: could not read <title> from http://127.0.0.1/$SECRET/"
+}
+
+# Generate the secret path once and store it in site.env.
+ensure_secret() {
+  [[ -n "$SECRET" ]] && return 0
+  SECRET="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-24)"
+  [[ ${#SECRET} -eq 24 ]] || die "Could not generate a secret"
+  printf '\n# Secret path of the page (generated %s). Changing it invalidates the old link.\nSECRET="%s"\n' \
+    "$(date -u +%Y-%m-%d)" "$SECRET" >> "$SITE_ENV"
+  log "Generated a secret link and saved it in $SITE_ENV"
+}
+
+imagemagick_cmd() {
+  local c
+  for c in magick convert convert-im7.q16 convert-im6.q16; do
+    if command -v "$c" >/dev/null 2>&1; then echo "$c"; return 0; fi
+  done
+  return 1
 }
 
 # ---------------------------------------------------------------------------

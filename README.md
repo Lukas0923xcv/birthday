@@ -19,6 +19,8 @@ Nginx Proxy Manager.
   für die eigenen Schriften).
 - Mobile first; Tastatur geht auch (Tab, Enter/Leertaste); `prefers-reduced-motion`
   schaltet Flackern, Rauch und Konfetti ab.
+- **Geheimer Link:** die Seite liegt nur unter `https://DOMAIN/<SECRET>/` (24 zufällige
+  Zeichen); die nackte Domain liefert 404. Kein Login, sie öffnet einfach den Link.
 - Namen, Nachricht, Kerzenzahl und Domain stehen **nicht** im Repo, sondern in
   `site.env` (gitignored). Die Skripte setzen sie beim Installieren ein.
 
@@ -83,6 +85,32 @@ Die Werte werden HTML-escaped. `site.env` wird nicht ausgeführt, nur gelesen.
 
 Optional in `site.env`: `PS="…"`, ein kurzes P.S. unter der Unterschrift, das sich
 beim Antippen aufklappt.
+
+### Geheimer Link
+
+Beim ersten `install.sh` wird ein zufälliger `SECRET` erzeugt und in `site.env`
+gespeichert. Am Ende jedes Installs/Updates steht der fertige Link:
+
+```
+Link zum Verschicken:  https://DOMAIN/k7Qm2xV9pLr4tWn8zYb3abcd/
+```
+
+Später nochmal anzeigen: `grep SECRET /opt/birthday/site.env`. Wer den Link hat,
+sieht die Seite. Wird er weitergegeben, `SECRET` in `site.env` ändern (oder die
+Zeile löschen, dann wird ein neuer erzeugt) und `./scripts/update-site.sh`; der alte
+Link ist dann tot.
+
+### Foto (optional)
+
+`photo.jpg` (oder `.png`/`.webp`) neben `site.env` legen, gitignored. Beim Bauen
+wird es aufgerichtet, auf max. 1400 px verkleinert und **alle Metadaten (EXIF inkl.
+GPS-Ort, Kameramodell) werden entfernt**. Es erscheint als Polaroid im Brief unter
+deiner Nachricht; Beschriftung optional mit `PHOTO_CAPTION="…"` in `site.env`.
+iPhone-Fotos vorher als JPG exportieren (HEIC geht nicht).
+
+```bash
+scp photo.jpg root@<container-ip>:/opt/birthday/ && ssh root@<container-ip> /opt/birthday/scripts/update-site.sh
+```
 
 ### Handgeschriebene Unterschrift (optional)
 
@@ -151,7 +179,8 @@ Die Security-Header (CSP usw.) setzt nginx im Container, HSTS setzt NPM.
 
 ## 4. Testen
 
-- [ ] `https://DOMAIN/` lädt auf dem Handy: Torte mit der richtigen Zahl Kerzen, Flammen flackern
+- [ ] `https://DOMAIN/` (ohne Geheimnis) → 404
+- [ ] Der geheime Link `https://DOMAIN/<SECRET>/` lädt auf dem Handy: Torte mit der richtigen Zahl Kerzen, Flammen flackern
 - [ ] Jede Flamme antippen: sie geht aus, kleiner Rauch, (Android) kurze Vibration
 - [ ] Letzte Kerze: Konfetti, nach ca. 1 s kommt der Umschlag „Für …“
 - [ ] Oben steht je nach Uhrzeit „Guten Morgen / Schönen Tag / Schönen Abend / Gute Nacht · für dich“
@@ -164,7 +193,7 @@ Die Security-Header (CSP usw.) setzt nginx im Container, HSTS setzt NPM.
 - [ ] „Nochmal anzünden“ setzt alles zurück
 - [ ] `http://DOMAIN/` leitet auf https um (Force SSL)
 - [ ] Header prüfen:
-      `curl -sI https://DOMAIN/ | grep -iE 'content-security|strict-transport|x-frame|server'`
+      `curl -sI https://DOMAIN/<SECRET>/ | grep -iE 'content-security|strict-transport|x-frame|server'`
       → CSP, HSTS, `X-Frame-Options: DENY`, kein nginx-Versionsstring
 - [ ] `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://DOMAIN/` → `405`
 - [ ] `curl -s -o /dev/null -w '%{http_code}\n' https://DOMAIN/.env` → `403`
@@ -175,7 +204,7 @@ Die Security-Header (CSP usw.) setzt nginx im Container, HSTS setzt NPM.
 Automatischer Test (lokal oder im Container, wenn Node und Playwright da sind):
 
 ```bash
-node tests/smoke.cjs http://127.0.0.1/
+node tests/smoke.cjs "http://127.0.0.1/$(grep '^SECRET' site.env | tail -1 | cut -d'"' -f2)/"
 ```
 
 Er läuft mit 390×844 (Touch) durch: alle Kerzen antippen, Umschlag öffnen, Brief,
@@ -218,6 +247,7 @@ entsorgen: `pct stop 999 && pct destroy 999`.
 
 ```bash
 cp site.env.example site.env && ./scripts/build.sh && python3 -m http.server -d build 8000
+# dann http://localhost:8000/ öffnen
 ```
 
 (braucht `rsvg-convert`; ohne die nginx-Header, also nur zum Anschauen)

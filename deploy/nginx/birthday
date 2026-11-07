@@ -9,6 +9,9 @@ server {
     root /var/www/birthday;
     index index.html;
     autoindex off;
+    # Redirects (e.g. /<secret> -> /<secret>/) stay relative, so they keep
+    # the https:// scheme that NPM terminates.
+    absolute_redirect off;
     charset utf-8;
     charset_types text/css application/javascript image/svg+xml;
 
@@ -51,9 +54,15 @@ server {
         log_not_found off;
     }
 
+    # The page only lives under /<SECRET>/ (see site.env). The bare domain
+    # and anything else unknown gives a plain 404.
+    location = / {
+        return 404;
+    }
+
     # index.html must always be revalidated so a new version (and its new
     # ?v= asset URLs) is picked up immediately.
-    location = /index.html {
+    location ~ /index\.html$ {
         expires -1;
     }
 

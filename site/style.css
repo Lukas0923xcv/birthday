@@ -507,6 +507,35 @@ body::before {
 .again:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 
 
+/* ---------- Photo (Polaroid in the letter) ---------- */
+
+.photo {
+  width: min(86%, 17rem);
+  margin: 0.4rem auto 1.4rem;
+  padding: 0.6rem 0.6rem 0.2rem;
+  background: #ffffff;
+  box-shadow: 0 6px 16px rgba(51, 68, 58, 0.18), 0 1px 2px rgba(51, 68, 58, 0.12);
+  transform: rotate(-2deg);
+}
+
+.photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #eee9e1;
+}
+
+.photo figcaption {
+  padding: 0.45rem 0 0.35rem;
+  font-family: var(--script);
+  font-weight: 500;
+  font-size: 1.35rem;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.photo:not(:has(figcaption)) { padding-bottom: 1.6rem; }
+
 /* ---------- Ambient light (dims with the last flame, warms with the confetti) ---------- */
 
 .ambient {
@@ -530,15 +559,13 @@ body::before {
 /* ---------- Letter extras ---------- */
 
 .letter-flower {
-  position: absolute;
-  top: -1.6rem;
-  right: 0.4rem;
-  width: 5.6rem;
+  display: block;
+  width: 3.4rem;
   height: auto;
-  transform: rotate(18deg);
-  opacity: 0.92;
+  margin: -0.9rem auto 0.4rem;
+  transform: rotate(-78deg); /* lying flat, as if pressed between the pages */
+  opacity: 0.9;
   pointer-events: none;
-  filter: drop-shadow(0 2px 2px rgba(51, 68, 58, 0.12));
 }
 
 .signature-img {

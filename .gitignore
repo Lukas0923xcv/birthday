@@ -5,6 +5,10 @@ signature.png
 signature.jpg
 signature.jpeg
 signature.webp
+photo.jpg
+photo.jpeg
+photo.png
+photo.webp
 *.env
 !site.env.example
 

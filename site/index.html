@@ -13,8 +13,8 @@
   <meta property="og:locale" content="de_DE">
   <meta property="og:title" content="Etwas Kleines für dich 🎂">
   <meta property="og:description" content="Wünsch dir was.">
-  <meta property="og:url" content="https://__DOMAIN__/">
-  <meta property="og:image" content="https://__DOMAIN__/og.png?v=__VERSION__">
+  <meta property="og:url" content="https://__DOMAIN__/__SECRET__/">
+  <meta property="og:image" content="https://__DOMAIN__/__SECRET__/og.png?v=__VERSION__">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -22,14 +22,14 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Etwas Kleines für dich 🎂">
   <meta name="twitter:description" content="Wünsch dir was.">
-  <meta name="twitter:image" content="https://__DOMAIN__/og.png?v=__VERSION__">
+  <meta name="twitter:image" content="https://__DOMAIN__/__SECRET__/og.png?v=__VERSION__">
 
-  <link rel="icon" href="/favicon.svg?v=__VERSION__" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=__VERSION__">
-  <link rel="preload" href="/fonts/cormorant-garamond-latin-500-italic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/fonts/nunito-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/style.css?v=__VERSION__">
-  <script src="/app.js?v=__VERSION__" defer></script>
+  <link rel="icon" href="favicon.svg?v=__VERSION__" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=__VERSION__">
+  <link rel="preload" href="fonts/cormorant-garamond-latin-500-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/nunito-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css?v=__VERSION__">
+  <script src="app.js?v=__VERSION__" defer></script>
 </head>
 <body data-candles="__CANDLES__">
 
@@ -65,11 +65,12 @@
   <!-- … and inside is the letter. -->
   <section class="letter" id="letter" role="dialog" aria-labelledby="letter-title" hidden>
     <article class="letter-paper" id="letter-paper" tabindex="-1">
-      <img class="letter-flower" src="/flower.svg?v=__VERSION__" alt="" width="120" height="150">
+      <img class="letter-flower" src="flower.svg?v=__VERSION__" alt="" width="120" height="150">
       <p class="kicker">Zum Geburtstag</p>
       <h2 class="letter-title" id="letter-title">Alles Gute, __HER_NAME__! 🎉</h2>
       <div class="rule" aria-hidden="true"></div>
       <p class="letter-message">__MESSAGE__</p>
+      __PHOTO__
       <div class="letter-body">__LETTER__</div>
       <p class="letter-signature">__SIGNATURE__</p>
       <div class="ps"__PS_HIDDEN__>

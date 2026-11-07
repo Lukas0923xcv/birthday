@@ -50,6 +50,11 @@ async function openPage(browser, opts = {}) {
   check(!!(resp && resp.headers()['content-security-policy']), 'CSP header present');
   await page.waitForSelector('#cake svg .hit');
   check(await page.locator('#envelope-screen').isHidden(), 'starts with the cake (no envelope yet)');
+  const u = new URL(TARGET);
+  if (u.pathname !== '/' && !opts.skipRootCheck) {
+    const root = await page.request.get(u.origin + '/');
+    check(root.status() === 404, `bare domain ${u.origin}/ -> ${root.status()} (secret path ${u.pathname})`);
+  }
   return { context, page, problems };
 }
 
@@ -126,6 +131,11 @@ async function finalChecks(page, problems, label) {
         await page.screenshot({ path: path.join(OUT, 'letter.png') });
         console.log(`       letter.txt paragraphs: ${await page.locator('.letter-body p').count()}`);
         check(await page.locator('.letter-flower').evaluate((i) => i.complete && i.naturalWidth > 0), 'pressed flower shown');
+        if (await page.locator('.photo img').count()) {
+          check(await page.locator('.photo img').evaluate((i) => i.complete && i.naturalWidth > 0), 'photo loads');
+        } else {
+          console.log('       (no photo)');
+        }
         if (await page.locator('.signature-img').count()) {
           check(await page.locator('.signature-img').evaluate((i) => i.complete && i.naturalWidth > 0), 'handwritten signature image loads');
         } else {
