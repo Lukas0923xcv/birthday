@@ -124,7 +124,6 @@ async function finalChecks(page, problems, label) {
     for (let round = 1; round <= 2; round++) {
       const n = await blowAllByTap(page);
       check((await page.locator('.candle.out').count()) === n, `round ${round}: all ${n} candles out`);
-      check(await page.locator('#ambient').evaluate((a) => a.classList.contains('dim') || a.classList.contains('warm')), `round ${round}: light dims / warms`);
       await envelopeToLetter(page, `round ${round}`);
       if (round === 1) {
         await page.waitForTimeout(1200);
@@ -171,7 +170,6 @@ async function finalChecks(page, problems, label) {
       await page.waitForTimeout(150);
       check((await page.locator('.candle.out').count()) === 0, `round ${round}: "Nochmal anzünden" relit all candles`);
       check(await page.locator('#letter').isHidden(), `round ${round}: letter closed`);
-      check(await page.locator('#ambient').evaluate((a) => !a.classList.contains('dim') && !a.classList.contains('warm')), `round ${round}: light back to normal`);
       check((await page.locator('.hit[tabindex="0"]').count()) === n, `round ${round}: all tap targets active again`);
     }
     await finalChecks(page, problems, 'touch');

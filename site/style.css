@@ -251,7 +251,9 @@ body::before {
   justify-content: center;
   gap: 2rem;
   padding: 1.5rem;
-  background: rgba(211, 222, 206, 0.62);
+  /* Veils only the middle (behind the envelope) in the page's own light centre colour;
+     transparent at the edges, so the background colour does not change. */
+  background: radial-gradient(closest-side at 50% 45%, rgba(232, 238, 228, 0.7), rgba(232, 238, 228, 0));
   -webkit-backdrop-filter: blur(5px);
   backdrop-filter: blur(5px);
   text-align: center;
@@ -402,7 +404,9 @@ body::before {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding: max(4.75rem, calc(env(safe-area-inset-top) + 4rem)) 1.25rem max(2rem, env(safe-area-inset-bottom));
-  background: rgba(191, 205, 185, 0.72);
+  /* Veils only the middle (behind the content) in the page's own light centre colour;
+     transparent at the edges, so the background colour does not change. */
+  background: radial-gradient(closest-side at 50% 45%, rgba(232, 238, 228, 0.7), rgba(232, 238, 228, 0));
   -webkit-backdrop-filter: blur(5px);
   backdrop-filter: blur(5px);
 }
@@ -550,26 +554,6 @@ body::before {
 }
 
 .photo:not(:has(figcaption)) { padding-bottom: 1.6rem; }
-
-/* ---------- Ambient light (dims with the last flame, warms with the confetti) ---------- */
-
-.ambient {
-  position: fixed;
-  inset: 0;
-  z-index: 5;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(80% 60% at 50% 45%, rgba(20, 30, 24, 0.18) 0%, rgba(20, 30, 24, 0.38) 100%);
-  transition: opacity 0.6s ease;
-}
-
-.ambient.dim { opacity: 1; }
-
-.ambient.warm {
-  opacity: 1;
-  background: radial-gradient(70% 55% at 50% 42%, rgba(255, 214, 150, 0.32) 0%, rgba(255, 214, 150, 0) 100%);
-  transition: opacity 1.2s ease;
-}
 
 /* ---------- Letter extras ---------- */
 
@@ -816,7 +800,6 @@ body::before {
   .ps-note,
   .wish,
   .wish-done { animation: none !important; }
-  .ambient { display: none; }
   .wish-echo.rise { animation: none !important; opacity: 0; }
   .env-letter,
   .env-seal,

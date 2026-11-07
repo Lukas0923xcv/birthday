@@ -43,7 +43,6 @@
   const letterEl = document.getElementById('letter');
   const letterPaper = document.getElementById('letter-paper');
   const greetingEl = document.getElementById('greeting');
-  const ambient = document.getElementById('ambient');
   const psTab = document.getElementById('ps-tab');
   const psNote = document.getElementById('ps-note');
   const wishOpenBtn = document.getElementById('wish-open');
@@ -445,7 +444,6 @@
       return;
     }
     if (document.activeElement === c.hit) c.hit.blur();
-    if (!reducedMotion()) ambient.classList.add('dim'); // the room goes a little darker …
     later(celebrate, CONFETTI_AFTER_LAST_MS);
   }
 
@@ -454,10 +452,6 @@
       showEnvelope();
       return;
     }
-    // … and warms up again with the confetti.
-    ambient.classList.remove('dim');
-    ambient.classList.add('warm');
-    later(() => ambient.classList.remove('warm'), 2600);
     runConfetti(() => {});
     later(showEnvelope, ENVELOPE_AFTER_CONFETTI_MS);
   }
@@ -565,7 +559,6 @@
   function hideOverlays() {
     wishEl.hidden = true;
     togglePs(false);
-    ambient.classList.remove('dim', 'warm');
     envScreen.hidden = true;
     envScreen.classList.remove('show', 'open', 'leaving');
     letterEl.hidden = true;

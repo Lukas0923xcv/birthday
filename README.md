@@ -184,7 +184,6 @@ Die Security-Header (CSP usw.) setzt nginx im Container, HSTS setzt NPM.
 - [ ] Jede Flamme antippen: sie geht aus, kleiner Rauch, (Android) kurze Vibration
 - [ ] Letzte Kerze: Konfetti, nach ca. 1 s kommt der Umschlag „Für …“
 - [ ] Oben steht je nach Uhrzeit „Guten Morgen / Schönen Tag / Schönen Abend / Gute Nacht · für dich“
-- [ ] Letzte Flamme: die Seite wird kurz dunkler, mit dem Konfetti wieder warm
 - [ ] Umschlag antippen: er öffnet sich, der Brief entfaltet sich (mit `letter.txt`-Text, falls vorhanden),
       gepresste Blume oben rechts, Unterschrift (Bild, falls `signature.*` da ist)
 - [ ] „P.S.“ antippen (falls `PS` gesetzt): Zettel klappt auf
