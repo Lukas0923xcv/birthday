@@ -46,7 +46,7 @@ Siehe [deploy/pct-create.md](deploy/pct-create.md) (unprivilegiert, `nesting=1`,
 Im Container als root (`pct enter 999`):
 
 ```bash
-apt-get update && apt-get install -y git && git clone https://github.com/lukas0923xcv/birthday.git /opt/birthday && cd /opt/birthday && { [ -f site.env ] || cp site.env.example site.env; } && nano site.env && ./scripts/install.sh
+cd ~ && apt-get update && apt-get install -y git && git clone https://github.com/lukas0923xcv/birthday.git /opt/birthday && cd /opt/birthday && { [ -f site.env ] || cp site.env.example site.env; } && nano site.env && ./scripts/install.sh
 ```
 
 Das klont das Repo nach `/opt/birthday`, öffnet `site.env` zum Bearbeiten und
