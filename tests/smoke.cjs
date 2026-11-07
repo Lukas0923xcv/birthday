@@ -119,37 +119,6 @@ async function finalChecks(page, problems, label) {
     await context.close();
   }
 
-  // ---- Temporary preview control (?vorschau) ----------------------------------
-  console.log('Preview control (?vorschau):');
-  {
-    const plain = await openPage(browser);
-    check((await plain.page.locator('.preview').count()) === 0, 'no preview control without ?vorschau');
-    await plain.context.close();
-
-    const sep = TARGET.includes('?') ? '&' : '?';
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    const page = await ctx.newPage();
-    const problems = [];
-    page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') problems.push(m.text()); });
-    page.on('pageerror', (e) => problems.push(e.message));
-    await page.goto(TARGET + sep + 'vorschau');
-    const start = await page.locator('.candle').count();
-    const plus = page.locator('.preview button').nth(1);
-    const minus = page.locator('.preview button').nth(0);
-    const want = start < 15 ? start + 1 : start - 1;
-    await (start < 15 ? plus : minus).tap();
-    check((await page.locator('.candle').count()) === want, `preview: ${start} -> ${want} candles`);
-    for (let i = 0; i < 20; i++) await plus.tap();
-    check((await page.locator('.candle').count()) === 15, 'preview: capped at 15');
-    for (let i = 0; i < 20; i++) await minus.tap();
-    check((await page.locator('.candle').count()) === 1, 'preview: at least 1');
-    await page.locator('.hit').first().tap();
-    await page.waitForSelector('#card.show', { timeout: 3000 });
-    check(true, 'preview: card still works after changing count');
-    check(problems.length === 0, `preview: no console errors ${problems.length ? JSON.stringify(problems) : ''}`);
-    await ctx.close();
-  }
-
   // ---- Keyboard only ---------------------------------------------------------
   console.log('Keyboard (Enter/Space):');
   {
