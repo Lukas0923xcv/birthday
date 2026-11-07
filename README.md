@@ -1,12 +1,11 @@
 # Geburtstagsseite 🎂
 
 Eine kleine, statische Geburtstagsseite (Salbeigrün, Creme, Altrosa, Gold): eine
-zweistöckige Torte mit Kerzen, die sie einzeln antippt und auspustet. Mit dem
-ersten Antippen beginnt leise Hintergrundmusik. Nach der letzten Kerze: Konfetti,
-ein versiegelter Umschlag „Für …“ kommt herein, sie öffnet ihn, und der Brief
-entfaltet sich: Gruss, deine Nachricht, optional ein längerer Brief und deine
-Unterschrift. Dazu das Deployment für einen Debian-13-LXC
-hinter Nginx Proxy Manager.
+zweistöckige Torte mit Kerzen, die sie einzeln antippt und auspustet. Nach der
+letzten Kerze: Konfetti, ein versiegelter Umschlag „Für …“ kommt herein, sie öffnet
+ihn, und der Brief entfaltet sich: Gruss, deine Nachricht, optional ein längerer
+Brief und deine Unterschrift. Dazu das Deployment für einen Debian-13-LXC hinter
+Nginx Proxy Manager.
 
 ![Screenshot: Torte, Umschlag und Brief](docs/screenshot.png)
 
@@ -17,9 +16,6 @@ hinter Nginx Proxy Manager.
   [licenses/](licenses/)).
 - Strikte CSP (`default-src 'none'`, kein Inline-Script/-Style; `font-src 'self'`
   für die eigenen Schriften).
-- Musik: drei kurze, eigene Stücke, im Browser erzeugt (Web Audio, `site/music.js`,
-  keine Audiodatei), laufen in Schleife. Auswahl mit `MUSIC=` in `site.env`;
-  Lautsprecher-Knopf oben rechts schaltet stumm.
 - Mobile first; Tastatur geht auch (Tab, Enter/Leertaste); `prefers-reduced-motion`
   schaltet Flackern, Rauch und Konfetti ab.
 - Namen, Nachricht, Kerzenzahl und Domain stehen **nicht** im Repo, sondern in
@@ -79,7 +75,6 @@ HER_NAME="…"          # „Alles Gute zum Geburtstag, …! 🎉“
 MESSAGE="…"           # Text auf der Karte, \n = Zeilenumbruch
 YOUR_NAME="…"         # „– …“
 CANDLES=9             # 1–15
-MUSIC=1               # 1 Klavier, 2 Traumklang, 3 Lo-fi, 0 keine Musik
 DOMAIN="geburtstag.example.ch"   # ohne https://, für og:image/og:url
 ```
 
@@ -140,12 +135,10 @@ Die Security-Header (CSP usw.) setzt nginx im Container, HSTS setzt NPM.
 ## 4. Testen
 
 - [ ] `https://DOMAIN/` lädt auf dem Handy: Torte mit der richtigen Zahl Kerzen, Flammen flackern
-- [ ] Erste Kerze antippen: Musik beginnt leise (iPhone vor iOS 16.4: im Lautlos-Modus kein Ton)
 - [ ] Jede Flamme antippen: sie geht aus, kleiner Rauch, (Android) kurze Vibration
 - [ ] Letzte Kerze: Konfetti, nach ca. 1 s kommt der Umschlag „Für …“
 - [ ] Umschlag antippen: er öffnet sich, der Brief entfaltet sich (mit `letter.txt`-Text, falls vorhanden)
 - [ ] „Nochmal anzünden“ setzt alles zurück
-- [ ] Lautsprecher-Knopf schaltet die Musik aus und wieder an
 - [ ] `http://DOMAIN/` leitet auf https um (Force SSL)
 - [ ] Header prüfen:
       `curl -sI https://DOMAIN/ | grep -iE 'content-security|strict-transport|x-frame|server'`
@@ -162,7 +155,7 @@ Automatischer Test (lokal oder im Container, wenn Node und Playwright da sind):
 node tests/smoke.cjs http://127.0.0.1/
 ```
 
-Er läuft mit 390×844 (Touch) durch: alle Kerzen antippen, Ton aus/an, Umschlag
+Er läuft mit 390×844 (Touch) durch: alle Kerzen antippen, Umschlag
 öffnen, Brief prüfen, zweimal nochmal anzünden, dann Tastatur und reduced motion. Er schlägt fehl bei
 Konsolenfehlern, CSP-Verletzungen oder externen Requests.
 

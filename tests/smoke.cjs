@@ -99,7 +99,6 @@ async function finalChecks(page, problems, label) {
   {
     const { context, page, problems } = await openPage(browser, { scale: 2 });
     const expected = Number(await page.getAttribute('body', 'data-candles'));
-    const music = Number(await page.getAttribute('body', 'data-music'));
     check((await page.locator('.candle').count()) === expected, `${expected} candles rendered`);
     check((await page.locator('.flame-inner').first().evaluate((e) => getComputedStyle(e).animationName)) === 'flicker', 'flames flicker');
     const fonts = await page.evaluate(async () => {
@@ -109,7 +108,6 @@ async function finalChecks(page, problems, label) {
       return [...document.fonts].filter((f) => f.status === 'loaded').length;
     });
     check(fonts === 5, `all 5 self-hosted fonts load (${fonts})`);
-    check(await page.locator('#sound').isHidden(), 'no sound button before the first tap');
 
     const hitBox = await page.locator('.hit').first().boundingBox();
     console.log(`       tap target ~${Math.round(hitBox.width)}x${Math.round(hitBox.height)} css px`);
@@ -119,17 +117,6 @@ async function finalChecks(page, problems, label) {
     for (let round = 1; round <= 2; round++) {
       const n = await blowAllByTap(page);
       check((await page.locator('.candle.out').count()) === n, `round ${round}: all ${n} candles out`);
-      if (round === 1) {
-        if (music > 0) {
-          check(await page.locator('#sound').isVisible(), `MUSIC=${music}: sound button shown after the first tap`);
-          await page.locator('#sound').tap();
-          check((await page.getAttribute('#sound', 'aria-pressed')) === 'true', 'sound button mutes');
-          await page.locator('#sound').tap();
-          check((await page.getAttribute('#sound', 'aria-pressed')) === 'false', 'sound button unmutes');
-        } else {
-          check(await page.locator('#sound').isHidden(), 'MUSIC=0: no sound button');
-        }
-      }
       await envelopeToLetter(page, `round ${round}`);
       if (round === 1) {
         await page.waitForTimeout(1200);

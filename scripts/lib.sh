@@ -25,7 +25,7 @@ has_systemd() { [[ -d /run/systemd/system ]]; }
 # Parse site.env without executing it. Accepts KEY=value, KEY="value", KEY='value'.
 load_config() {
   [[ -f "$SITE_ENV" ]] || die "Config not found: $SITE_ENV (copy site.env.example to site.env and edit it)."
-  HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" MUSIC=""
+  HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN=""
   local line key val n=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
@@ -40,7 +40,7 @@ load_config() {
       val="${val:1:${#val}-2}"
     fi
     case "$key" in
-      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|MUSIC) printf -v "$key" '%s' "$val" ;;
+      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN) printf -v "$key" '%s' "$val" ;;
       *) warn "$SITE_ENV:$n: unknown key $key (ignored)" ;;
     esac
   done < "$SITE_ENV"
@@ -52,8 +52,6 @@ load_config() {
     die "CANDLES must be a whole number from 1 to 15 (got '$CANDLES')"
   fi
   CANDLES=$((10#$CANDLES))
-  MUSIC="${MUSIC:-1}"
-  [[ "$MUSIC" =~ ^[0-3]$ ]] || die "MUSIC must be 0 (off), 1 (Klavier), 2 (Traumklang) or 3 (Lo-fi), got '$MUSIC'"
   DOMAIN="${DOMAIN,,}"
   [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] \
     || die "DOMAIN must be a bare host name like birthday.example.com (no https://, no path), got '$DOMAIN'"
@@ -69,7 +67,7 @@ sub esc {
   return $s;
 }
 BEGIN {
-  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION MUSIC);
+  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION);
   $v{MESSAGE} =~ s/\\n/<br>/g;   # a literal \n in site.env becomes a line break
 
   # Optional long letter (letter.txt): blank line = new paragraph, newline = <br>.
@@ -79,7 +77,7 @@ BEGIN {
   my @paras = grep { length } map { my $p = $_; $p =~ s/^\s+|\s+$//g; $p } split /\n[ \t]*\n/, $l;
   $v{LETTER} = join "\n        ", map { my $p = esc($_); $p =~ s/\n/<br>/g; "<p>$p</p>" } @paras;
 }
-s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|MUSIC|LETTER)__/$v{$1}/g;
+s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER)__/$v{$1}/g;
 PERL
 
 # build_site OUT_DIR  -> writes the finished site into OUT_DIR, sets VERSION.
@@ -90,7 +88,7 @@ build_site() {
   load_config
 
   local f
-  for f in index.html style.css app.js music.js favicon.svg og.svg; do
+  for f in index.html style.css app.js favicon.svg og.svg; do
     [[ -f "$SITE_SRC/$f" ]] || die "Missing $SITE_SRC/$f"
   done
   compgen -G "$SITE_SRC/fonts/*.woff2" >/dev/null || die "Missing fonts in $SITE_SRC/fonts"
@@ -99,15 +97,15 @@ build_site() {
   # Changes on every install/update, so browsers always fetch the matching app.js/style.css.
   local hash
   hash="$(
-    { cat "$SITE_SRC"/index.html "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/music.js "$SITE_SRC"/og.svg "$SITE_SRC"/favicon.svg "$SITE_SRC"/fonts/*.woff2
-      printf '%s\0' "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN" "$MUSIC"
+    { cat "$SITE_SRC"/index.html "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/og.svg "$SITE_SRC"/favicon.svg "$SITE_SRC"/fonts/*.woff2
+      printf '%s\0' "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN"
       if [[ -f "$LETTER_FILE" ]]; then cat "$LETTER_FILE"; fi; } | sha256sum | cut -c1-8
   )"
   VERSION="$(date -u +%Y%m%d%H%M%S)-$hash"
 
   rm -rf "$out"
   mkdir -p "$out"
-  cp "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/music.js "$SITE_SRC"/favicon.svg "$SITE_SRC"/og.svg "$out"/
+  cp "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/favicon.svg "$SITE_SRC"/og.svg "$out"/
   mkdir -p "$out/fonts"
   cp "$SITE_SRC"/fonts/*.woff2 "$out/fonts/"
 
@@ -118,10 +116,10 @@ build_site() {
   fi
 
   B_HER_NAME="$HER_NAME" B_YOUR_NAME="$YOUR_NAME" B_MESSAGE="$MESSAGE" \
-  B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" B_MUSIC="$MUSIC" B_LETTER="$letter" \
+  B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" B_LETTER="$letter" \
     perl -pe "$SUBST_PERL" "$SITE_SRC/index.html" > "$out/index.html"
 
-  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|MUSIC|LETTER)__' "$out/index.html"; then
+  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER)__' "$out/index.html"; then
     die "Placeholder left in index.html after substitution."
   fi
 

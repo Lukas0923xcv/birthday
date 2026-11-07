@@ -30,7 +30,6 @@
   const CONFETTI_MS = 3000;
   const CONFETTI_AFTER_LAST_MS = 350; // pause after the last flame, then confetti starts
   const ENVELOPE_AFTER_CONFETTI_MS = 600; // envelope arrives this long after the confetti starts
-  const MUSIC_PIECE = Number.parseInt(document.body.dataset.music, 10);
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const reducedMotion = () => motionQuery.matches;
@@ -41,7 +40,6 @@
   const canvas = document.getElementById('confetti');
   const envScreen = document.getElementById('envelope-screen');
   const envButton = document.getElementById('envelope');
-  const soundBtn = document.getElementById('sound');
   const letterEl = document.getElementById('letter');
   const letterPaper = document.getElementById('letter-paper');
 
@@ -362,62 +360,6 @@
     return best;
   }
 
-  // ---------------------------------------------------------------- music
-  // Background music from music.js (synthesised, no audio file). Browsers only
-  // allow sound after a user gesture, so it starts with the first candle tap.
-
-  const Music = (() => {
-    let ctx = null;
-    let player = null;
-    let timer = 0;
-    let muted = false;
-
-    function start() {
-      if (ctx || !window.BirthdayMusic) return false;
-      const piece = Number.isFinite(MUSIC_PIECE) ? MUSIC_PIECE : 1;
-      if (piece <= 0) return false;
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return false;
-      try {
-        // iOS: play even when the ring/silent switch is on silent (Safari 16.4+).
-        if (navigator.audioSession) navigator.audioSession.type = 'playback';
-      } catch (_) { /* ignore */ }
-      try {
-        ctx = new AC();
-        player = window.BirthdayMusic.create(ctx, ctx.destination, piece);
-        if (!player) { ctx.close(); ctx = null; return false; }
-        if (ctx.state === 'suspended') ctx.resume();
-        player.start(ctx.currentTime + 0.1);
-        timer = window.setInterval(() => {
-          if (ctx.state === 'running') player.scheduleUntil(ctx.currentTime + 2);
-        }, 400);
-        document.addEventListener('visibilitychange', () => {
-          if (document.hidden) ctx.suspend();
-          else if (!muted) ctx.resume();
-        });
-        return true;
-      } catch (_) {
-        ctx = null;
-        player = null;
-        if (timer) window.clearInterval(timer);
-        return false;
-      }
-    }
-
-    function setMuted(on) {
-      muted = on;
-      if (!ctx) return;
-      if (on) {
-        player.setVolume(0, ctx.currentTime, 0.3);
-        window.setTimeout(() => { if (muted) ctx.suspend(); }, 350);
-      } else {
-        ctx.resume().then(() => player.setVolume(1, ctx.currentTime, 0.8));
-      }
-    }
-
-    return { start, setMuted, get muted() { return muted; } };
-  })();
-
   // ---------------------------------------------------------------- behaviour
 
   // True when the last activation came from the keyboard (only then do we
@@ -473,7 +415,6 @@
 
   function blowOut(c, fromKeyboard) {
     if (!c.lit) return;
-    if (Music.start()) soundBtn.hidden = false; // first tap starts the music
     c.lit = false;
     litCount--;
     c.g.classList.add('out');
@@ -648,12 +589,6 @@
 
     againBtn.addEventListener('click', reset);
     envButton.addEventListener('click', openEnvelope);
-    soundBtn.addEventListener('click', () => {
-      const off = !Music.muted;
-      Music.setMuted(off);
-      soundBtn.setAttribute('aria-pressed', String(off));
-      soundBtn.setAttribute('aria-label', off ? 'Musik einschalten' : 'Musik ausschalten');
-    });
   }
 
   init();

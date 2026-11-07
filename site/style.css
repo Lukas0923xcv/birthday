@@ -376,30 +376,6 @@ body::before {
   to   { transform: translateY(-6px); }
 }
 
-/* ---------- Sound toggle ---------- */
-
-.sound {
-  position: fixed;
-  top: max(1.6rem, calc(env(safe-area-inset-top) + 0.8rem));
-  right: max(1.6rem, calc(env(safe-area-inset-right) + 0.8rem));
-  z-index: 45;
-  width: 44px;
-  height: 44px;
-  padding: 10px;
-  border: 1px solid rgba(54, 68, 58, 0.18);
-  border-radius: 50%;
-  background: rgba(255, 253, 248, 0.6);
-  color: var(--ink-soft);
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.sound svg { display: block; width: 100%; height: 100%; }
-.sound .icon-off { display: none; }
-.sound[aria-pressed="true"] .icon-on { display: none; }
-.sound[aria-pressed="true"] .icon-off { display: block; }
-.sound:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-
 /* ---------- Letter ---------- */
 
 .letter {
