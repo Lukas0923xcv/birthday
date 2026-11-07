@@ -37,6 +37,7 @@
 }
 
 :root {
+  color-scheme: only light; /* no automatic dark mode / recolouring */
   --sage-1: #e8eee4;
   --sage-2: #d3dece;
   --sage-3: #bfcdb9;
@@ -67,13 +68,27 @@ html {
   text-size-adjust: 100%;
 }
 
+/* The gradient lives on its own fixed layer sized to the largest viewport
+   (100lvh), so it does not shift when the mobile address bar collapses or
+   expands, and nothing has to repaint it while the flames move. */
+html::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--sage-2) radial-gradient(90% 60% at 50% 45%, var(--sage-1) 0%, var(--sage-2) 60%, var(--sage-3) 100%);
+}
+
 body {
   margin: 0;
   min-height: 100%;
   min-height: 100dvh;
-  background: var(--sage-2);
-  background-image: radial-gradient(90% 60% at 50% 45%, var(--sage-1) 0%, var(--sage-2) 60%, var(--sage-3) 100%);
-  background-attachment: fixed;
+  background: transparent;
   color: var(--ink);
   font-family: var(--serif);
   line-height: 1.5;
@@ -655,7 +670,9 @@ body::before {
 
 .wish {
   position: fixed;
-  inset: 0;
+  inset: 0 0 auto 0;
+  height: 100vh;
+  height: 100lvh; /* stable size while the address bar moves */
   z-index: 38;
   display: flex;
   overflow-y: auto;
