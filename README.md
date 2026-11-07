@@ -1,0 +1,174 @@
+# Geburtstagsseite 🎂
+
+Eine kleine, statische Geburtstagsseite: eine Torte mit Kerzen, die sie
+einzeln antippt und auspustet. Wenn die letzte Kerze aus ist, gibt es Konfetti
+und eine Karte mit deiner Nachricht. Dazu das Deployment für einen Debian-13-LXC
+hinter Nginx Proxy Manager.
+
+![Screenshot: Torte und Karte](docs/screenshot.png)
+
+- Nur HTML/CSS/JS: keine Frameworks, kein Build-Schritt, keine CDNs, kein Tracking,
+  keine externen Requests.
+- Strikte CSP (`default-src 'none'`, kein Inline-Script/-Style).
+- Mobile first; Tastatur geht auch (Tab, Enter/Leertaste); `prefers-reduced-motion`
+  schaltet Flackern, Rauch und Konfetti ab.
+- Namen, Nachricht, Kerzenzahl und Domain stehen **nicht** im Repo, sondern in
+  `site.env` (gitignored). Die Skripte setzen sie beim Installieren ein.
+
+> **Privat oder öffentlich?** Im Repo sind keine Secrets und kein persönlicher
+> Text. Trotzdem: **privat halten.** Sonst findet sie es vielleicht vorher, und
+> die Infrastruktur-Details (DMZ-Netz, NPM-IP) gehen niemanden etwas an.
+
+## Aufbau
+
+```
+site/                 index.html, style.css, app.js, favicon.svg, og.svg (mit Platzhaltern)
+site.env.example      Vorlage für site.env
+deploy/nginx/         birthday-http.conf (conf.d) und birthday (Site)
+deploy/pct-create.md  Beispiel: Container 999 anlegen
+scripts/install.sh    komplettes Setup (idempotent)
+scripts/update-site.sh Seite neu bauen und kopieren (neue Cache-Version)
+scripts/teardown.sh   alles wieder abbauen
+scripts/build.sh      nur bauen, nichts installieren (lokale Vorschau)
+tests/smoke.cjs       Headless-Browsertest (Playwright)
+```
+
+Internet → pfSense (GeoIP: nur CH/AT/DE) → NPM `10.0.100.10` (HTTPS, Wildcard-Zertifikat,
+HSTS) → Container `:80` (nginx, nur HTTP, nur von NPM erreichbar).
+
+## 1. Container anlegen
+
+Siehe [deploy/pct-create.md](deploy/pct-create.md) (unprivilegiert, `nesting=1`,
+1 Kern, 256 MB RAM, 4 GB, `vmbr2`, statische IP, Gateway/DNS `10.0.100.1`, Pool `DMZ`).
+
+## 2. Installieren (Einzeiler)
+
+Im Container als root (`pct enter 999`):
+
+```bash
+apt-get update && apt-get install -y git && git clone https://github.com/lukas0923xcv/birthday.git /opt/birthday && cd /opt/birthday && { [ -f site.env ] || cp site.env.example site.env; } && nano site.env && ./scripts/install.sh
+```
+
+Das klont das Repo nach `/opt/birthday`, öffnet `site.env` zum Bearbeiten und
+installiert danach alles. Weil das Repo privat ist, fragt `git clone` nach
+Benutzername und Passwort: als Passwort einen **GitHub Personal Access Token**
+(fine-grained, nur dieses Repo, nur „Contents: read“) eingeben.
+
+Ohne Git im Container geht es auch so (auf dem Proxmox-Host):
+
+```bash
+git -C ~/birthday archive --format=tar.gz --prefix=birthday/ HEAD > /tmp/birthday.tar.gz && pct push 999 /tmp/birthday.tar.gz /opt/birthday.tar.gz && pct exec 999 -- tar -xzf /opt/birthday.tar.gz -C /opt
+```
+
+### site.env
+
+```ini
+HER_NAME="…"          # „Alles Gute zum Geburtstag, …! 🎉“
+MESSAGE="…"           # Text auf der Karte, \n = Zeilenumbruch
+YOUR_NAME="…"         # „– …“
+CANDLES=9             # 1–15
+DOMAIN="geburtstag.example.ch"   # ohne https://, für og:image/og:url
+```
+
+Die Werte werden HTML-escaped. `site.env` wird nicht ausgeführt, nur gelesen.
+
+### Was install.sh macht
+
+1. Installiert `sudo nginx ufw unattended-upgrades librsvg2-bin curl` und aktiviert
+   unattended-upgrades ohne Rückfragen.
+2. Entfernt `sites-enabled/default` und installiert `conf.d/birthday-http.conf` und
+   `sites-available/birthday` (plus Symlink). Sorgt dafür, dass in `nginx.conf`
+   `server_tokens off;` steht. Das steht absichtlich nicht in der conf.d-Datei,
+   weil ein Duplikat `nginx -t` scheitern lässt.
+3. Baut die Seite. Platzhalter werden ersetzt, `og.png` (1200×630) und
+   `apple-touch-icon.png` (180×180) mit `rsvg-convert` gerendert, und
+   `?v=<Version>` wird an CSS/JS/Bilder gehängt. Danach landet alles in
+   `/var/www/birthday` (root:root, 644/755).
+4. Firewall: `ufw` mit default deny in, `22/tcp` erlaubt, `80/tcp` nur von
+   `10.0.100.10`. Falls ufw im unprivilegierten LXC nicht startet, wird
+   `nftables` mit denselben Regeln eingerichtet (`/etc/nftables.conf`, ein
+   Backup des Originals liegt daneben).
+5. `nginx -t`, reload, enable, und zum Schluss ein `curl`-Check auf den `<title>`.
+
+Das Skript kann beliebig oft laufen.
+
+## 3. Nginx Proxy Manager
+
+*Hosts → Proxy Hosts → Add Proxy Host*
+
+| Tab | Einstellung |
+|---|---|
+| Details | Domain: deine `DOMAIN` · Scheme **http** · Forward Hostname/IP: **Container-IP** (z. B. `10.0.100.20`) · Port **80** |
+| Details | **Block Common Exploits: an** · Websockets: aus · Cache Assets: aus |
+| Details | Access List: **Publicly Accessible** |
+| SSL | Wildcard-Zertifikat wählen · **Force SSL** an · **HTTP/2** an · **HSTS** an (Subdomains nur, wenn das für deine Domain passt) |
+| Advanced | **leer lassen**: kein Authentik-/Forward-Auth-Block, keine eigenen Header |
+
+Die Security-Header (CSP usw.) setzt nginx im Container, HSTS setzt NPM.
+
+> **GeoIP:** pfSense lässt nur **CH/AT/DE** durch. Aus anderen Ländern (Ferien,
+> VPN, Mobilfunk-Roaming mit ausländischem Exit) ist die Seite nicht erreichbar.
+> Link-Vorschauen, die ein Server erzeugt (WhatsApp, Telegram, Facebook),
+> holen `og.png` meist aus den USA. Die Vorschau bleibt dann leer, der Link
+> funktioniert trotzdem. iMessage und Signal erzeugen die Vorschau auf dem
+> Gerät und klappen.
+
+## 4. Testen
+
+- [ ] `https://DOMAIN/` lädt auf dem Handy, Torte mit der richtigen Zahl Kerzen, Flammen flackern
+- [ ] Jede Flamme antippen: sie geht aus, kleiner Rauch, (Android) kurze Vibration
+- [ ] Letzte Kerze: Konfetti ca. 3 s, dann die Karte mit Name, Nachricht und deinem Namen
+- [ ] „Nochmal anzünden“ setzt alles zurück
+- [ ] `http://DOMAIN/` leitet auf https um (Force SSL)
+- [ ] Header prüfen:
+      `curl -sI https://DOMAIN/ | grep -iE 'content-security|strict-transport|x-frame|server'`
+      → CSP, HSTS, `X-Frame-Options: DENY`, kein nginx-Versionsstring
+- [ ] `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://DOMAIN/` → `405`
+- [ ] `curl -s -o /dev/null -w '%{http_code}\n' https://DOMAIN/.env` → `403`
+- [ ] Vom LAN aus direkt `http://<Container-IP>/` → **keine Verbindung** (nur NPM darf auf Port 80)
+- [ ] Link in einem Chat schicken: Vorschau mit Bild „Etwas Kleines für dich“ (siehe GeoIP-Hinweis)
+- [ ] Browser-Konsole: keine Fehler, keine CSP-Verletzungen
+
+Automatischer Test (lokal oder im Container, wenn Node und Playwright da sind):
+
+```bash
+node tests/smoke.cjs http://127.0.0.1/
+```
+
+Er läuft mit 390×844 (Touch) durch: alle Kerzen antippen, Karte prüfen, zweimal
+nochmal anzünden, dann Tastatur und reduced motion. Er schlägt fehl bei
+Konsolenfehlern, CSP-Verletzungen oder externen Requests.
+
+## 5. Später ändern
+
+`site.env` im Container bearbeiten und neu ausrollen:
+
+```bash
+cd /opt/birthday && nano site.env && ./scripts/update-site.sh
+```
+
+Jedes Update bekommt eine neue Cache-Version (`?v=<Zeit>-<Hash>`). `index.html`
+wird immer revalidiert (`Cache-Control: no-cache`), also holt jeder Browser sofort
+das passende `app.js`/`style.css`, nie eine alte Kombination.
+
+Code-Änderungen: `git pull` und danach `./scripts/update-site.sh`. Bei
+Änderungen an den nginx-Dateien stattdessen `./scripts/install.sh`.
+
+## 6. Abbauen
+
+```bash
+cd /opt/birthday && ./scripts/teardown.sh
+```
+
+Das stoppt und deaktiviert nginx, löscht `/var/www/birthday` und die nginx-Configs
+und entfernt die Firewall-Regel für Port 80 (SSH und deny-in bleiben). Danach den
+Proxy Host in NPM deaktivieren oder löschen. Oder gleich den ganzen Container
+entsorgen: `pct stop 999 && pct destroy 999`.
+
+## Lokale Vorschau
+
+```bash
+cp site.env.example site.env && ./scripts/build.sh && python3 -m http.server -d build 8000
+```
+
+(braucht `rsvg-convert`; ohne die nginx-Header, also nur zum Anschauen)

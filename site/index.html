@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Etwas Kleines für dich 🎂</title>
+  <meta name="description" content="Wünsch dir was.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#fde4ec">
+  <meta name="color-scheme" content="light">
+
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="de_DE">
+  <meta property="og:title" content="Etwas Kleines für dich 🎂">
+  <meta property="og:description" content="Wünsch dir was.">
+  <meta property="og:url" content="https://__DOMAIN__/">
+  <meta property="og:image" content="https://__DOMAIN__/og.png?v=__VERSION__">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Eine pastellfarbene Geburtstagstorte mit Kerzen">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Etwas Kleines für dich 🎂">
+  <meta name="twitter:description" content="Wünsch dir was.">
+  <meta name="twitter:image" content="https://__DOMAIN__/og.png?v=__VERSION__">
+
+  <link rel="icon" href="/favicon.svg?v=__VERSION__" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=__VERSION__">
+  <link rel="stylesheet" href="/style.css?v=__VERSION__">
+  <script src="/app.js?v=__VERSION__" defer></script>
+</head>
+<body data-candles="__CANDLES__">
+  <main class="stage">
+    <h1 class="visually-hidden">Etwas Kleines für dich</h1>
+    <p class="hint" id="hint">Wünsch dir was – und tippe dann auf jede Flamme.</p>
+    <div class="cake" id="cake"></div>
+    <p class="status" id="status" aria-live="polite"></p>
+    <noscript>
+      <p class="noscript">Alles Gute zum Geburtstag, __HER_NAME__! 🎉<br>__MESSAGE__<br>– __YOUR_NAME__</p>
+    </noscript>
+  </main>
+
+  <canvas class="confetti" id="confetti" aria-hidden="true" hidden></canvas>
+
+  <section class="card" id="card" role="dialog" aria-labelledby="card-title" hidden>
+    <div class="card-inner" tabindex="-1" id="card-inner">
+      <h2 class="card-title" id="card-title">Alles Gute zum Geburtstag, __HER_NAME__! 🎉</h2>
+      <p class="card-message">__MESSAGE__</p>
+      <p class="card-signature">– __YOUR_NAME__</p>
+      <button type="button" class="again" id="again">Nochmal anzünden</button>
+    </div>
+  </section>
+</body>
+</html>

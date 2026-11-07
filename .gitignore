@@ -1,0 +1,17 @@
+# Personal config — never commit
+site.env
+*.env
+!site.env.example
+
+# Build output (rendered PNGs, substituted HTML)
+build/
+site/*.png
+
+# Test output
+tests/out/
+node_modules/
+
+# Editor / OS
+*~
+*.swp
+.DS_Store

@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#fde3ec"/>
+      <stop offset="0.45" stop-color="#f4e6f6"/>
+      <stop offset="1" stop-color="#dcecfb"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#ffe7a3" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ffe7a3" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="cb"><rect x="70" y="350" width="400" height="140" rx="24"/></clipPath>
+    <clipPath id="ct"><rect x="140" y="236" width="260" height="116" rx="20"/></clipPath>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)"/>
+
+  <!-- soft confetti dots -->
+  <g opacity="0.8">
+    <circle cx="640" cy="120" r="9" fill="#c3ead7"/>
+    <circle cx="1080" cy="90" r="7" fill="#f7c6d6"/>
+    <circle cx="1120" cy="520" r="10" fill="#fbecaf"/>
+    <circle cx="700" cy="540" r="6" fill="#d8ccf2"/>
+    <circle cx="560" cy="70" r="5" fill="#e897b3"/>
+    <rect x="980" y="560" width="16" height="9" rx="2" fill="#b9a8e6" transform="rotate(24 988 564)"/>
+    <rect x="860" y="70" width="16" height="9" rx="2" fill="#c3ead7" transform="rotate(-18 868 74)"/>
+    <rect x="600" y="440" width="14" height="8" rx="2" fill="#f7c6d6" transform="rotate(40 607 444)"/>
+  </g>
+
+  <!-- cake -->
+  <ellipse cx="270" cy="494" rx="240" ry="16" fill="#ffffff" opacity="0.8"/>
+  <g clip-path="url(#cb)">
+    <rect x="70" y="350" width="400" height="140" fill="#d8ccf2"/>
+    <rect x="70" y="350" width="40" height="140" fill="#ffffff" opacity="0.18"/>
+    <path d="M70 350 H470 V364 Q453 394 437 364 Q420 384 403 364 Q387 394 370 364 Q353 384 337 364 Q320 394 303 364 Q287 384 270 364 Q253 394 237 364 Q220 384 203 364 Q187 394 170 364 Q153 384 137 364 Q120 394 103 364 Q87 384 70 364 Z" fill="#fffaf4"/>
+    <g>
+      <circle cx="105" cy="440" r="7" fill="#c3ead7"/><circle cx="160" cy="440" r="7" fill="#fbecaf"/>
+      <circle cx="215" cy="440" r="7" fill="#e897b3" opacity="0.7"/><circle cx="270" cy="440" r="7" fill="#c3ead7"/>
+      <circle cx="325" cy="440" r="7" fill="#fbecaf"/><circle cx="380" cy="440" r="7" fill="#e897b3" opacity="0.7"/>
+      <circle cx="435" cy="440" r="7" fill="#c3ead7"/>
+    </g>
+  </g>
+  <g clip-path="url(#ct)">
+    <rect x="140" y="236" width="260" height="116" fill="#f7c6d6"/>
+    <rect x="140" y="236" width="30" height="116" fill="#ffffff" opacity="0.18"/>
+    <path d="M140 236 H400 V248 Q384 275 368 248 Q351 266 335 248 Q319 275 303 248 Q286 266 270 248 Q254 275 238 248 Q221 266 205 248 Q189 275 173 248 Q156 266 140 248 Z" fill="#fffaf4"/>
+    <circle cx="175" cy="312" r="6" fill="#b9a8e6" opacity="0.8"/><circle cx="222" cy="312" r="6" fill="#fbecaf"/>
+    <circle cx="270" cy="312" r="6" fill="#c3ead7"/><circle cx="318" cy="312" r="6" fill="#b9a8e6" opacity="0.8"/>
+    <circle cx="365" cy="312" r="6" fill="#fbecaf"/>
+  </g>
+
+  <!-- candles -->
+  <g>
+    <circle cx="180" cy="152" r="28" fill="url(#glow)"/><circle cx="225" cy="152" r="28" fill="url(#glow)"/>
+    <circle cx="270" cy="152" r="28" fill="url(#glow)"/><circle cx="315" cy="152" r="28" fill="url(#glow)"/>
+    <circle cx="360" cy="152" r="28" fill="url(#glow)"/>
+    <rect x="174" y="174" width="12" height="64" rx="3" fill="#e897b3"/>
+    <rect x="219" y="174" width="12" height="64" rx="3" fill="#b9a8e6"/>
+    <rect x="264" y="174" width="12" height="64" rx="3" fill="#9fdcbf"/>
+    <rect x="309" y="174" width="12" height="64" rx="3" fill="#f5d978"/>
+    <rect x="354" y="174" width="12" height="64" rx="3" fill="#e897b3"/>
+    <g fill="#ffb547">
+      <path d="M180 132 C190 148 191 160 180 168 C169 160 170 148 180 132 Z"/>
+      <path d="M225 132 C235 148 236 160 225 168 C214 160 215 148 225 132 Z"/>
+      <path d="M270 132 C280 148 281 160 270 168 C259 160 260 148 270 132 Z"/>
+      <path d="M315 132 C325 148 326 160 315 168 C304 160 305 148 315 132 Z"/>
+      <path d="M360 132 C370 148 371 160 360 168 C349 160 350 148 360 132 Z"/>
+    </g>
+    <g fill="#fff3c4">
+      <path d="M180 148 C185 156 185.5 162 180 166 C174.5 162 175 156 180 148 Z"/>
+      <path d="M225 148 C230 156 230.5 162 225 166 C219.5 162 220 156 225 148 Z"/>
+      <path d="M270 148 C275 156 275.5 162 270 166 C264.5 162 265 156 270 148 Z"/>
+      <path d="M315 148 C320 156 320.5 162 315 166 C309.5 162 310 156 315 148 Z"/>
+      <path d="M360 148 C365 156 365.5 162 360 166 C354.5 162 355 156 360 148 Z"/>
+    </g>
+  </g>
+
+  <!-- text -->
+  <g font-family="DejaVu Serif, Georgia, 'Times New Roman', serif" fill="#5b4763">
+    <text x="566" y="280" font-size="56">Etwas Kleines</text>
+    <text x="566" y="352" font-size="56">für dich</text>
+  </g>
+  <text x="568" y="420" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="28" fill="#8a7591">Wünsch dir was.</text>
+</svg>

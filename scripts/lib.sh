@@ -1,0 +1,284 @@
+# shellcheck shell=bash
+# Shared helpers for build.sh / install.sh / update-site.sh / teardown.sh.
+# Source this file; do not execute it.
+
+set -Eeuo pipefail
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SITE_SRC="$REPO_DIR/site"
+SITE_ENV="${SITE_ENV:-$REPO_DIR/site.env}"
+WEB_ROOT="${WEB_ROOT:-/var/www/birthday}"
+
+NPM_IP="10.0.100.10"
+
+log()  { printf '\033[1;35m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[warn]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[error]\033[0m %s\n' "$*" >&2; exit 1; }
+
+require_root() {
+  [[ $EUID -eq 0 ]] || die "Run this as root (e.g. sudo $0)."
+}
+
+has_systemd() { [[ -d /run/systemd/system ]]; }
+
+# Parse site.env without executing it. Accepts KEY=value, KEY="value", KEY='value'.
+load_config() {
+  [[ -f "$SITE_ENV" ]] || die "Config not found: $SITE_ENV (copy site.env.example to site.env and edit it)."
+  HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN=""
+  local line key val n=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    n=$((n + 1))
+    line="${line%$'\r'}"
+    [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+    [[ "$line" =~ ^[[:space:]]*([A-Z_]+)[[:space:]]*=(.*)$ ]] || die "$SITE_ENV:$n: cannot parse line"
+    key="${BASH_REMATCH[1]}"
+    val="${BASH_REMATCH[2]}"
+    val="${val#"${val%%[![:space:]]*}"}"   # trim leading space
+    val="${val%"${val##*[![:space:]]}"}"   # trim trailing space
+    if [[ ${#val} -ge 2 && ( ( "${val:0:1}" == '"' && "${val: -1}" == '"' ) || ( "${val:0:1}" == "'" && "${val: -1}" == "'" ) ) ]]; then
+      val="${val:1:${#val}-2}"
+    fi
+    case "$key" in
+      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN) printf -v "$key" '%s' "$val" ;;
+      *) warn "$SITE_ENV:$n: unknown key $key (ignored)" ;;
+    esac
+  done < "$SITE_ENV"
+
+  [[ -n "$HER_NAME" ]]  || die "HER_NAME is empty in $SITE_ENV"
+  [[ -n "$YOUR_NAME" ]] || die "YOUR_NAME is empty in $SITE_ENV"
+  [[ -n "$MESSAGE" ]]   || die "MESSAGE is empty in $SITE_ENV"
+  if ! [[ "$CANDLES" =~ ^[0-9]{1,2}$ ]] || (( 10#$CANDLES < 1 || 10#$CANDLES > 15 )); then
+    die "CANDLES must be a whole number from 1 to 15 (got '$CANDLES')"
+  fi
+  CANDLES=$((10#$CANDLES))
+  DOMAIN="${DOMAIN,,}"
+  [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] \
+    || die "DOMAIN must be a bare host name like birthday.example.com (no https://, no path), got '$DOMAIN'"
+}
+
+# Perl program that fills in the placeholders (HTML-escaped).
+# perl-base is part of every Debian install, so no extra dependency.
+read -r -d '' SUBST_PERL <<'PERL' || true
+sub esc {
+  my $s = shift;
+  $s =~ s/&/&amp;/g; $s =~ s/</&lt;/g; $s =~ s/>/&gt;/g;
+  $s =~ s/"/&quot;/g; $s =~ s/'/&#39;/g;
+  return $s;
+}
+BEGIN {
+  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION);
+  $v{MESSAGE} =~ s/\\n/<br>/g;   # a literal \n in site.env becomes a line break
+}
+s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION)__/$v{$1}/g;
+PERL
+
+# build_site OUT_DIR  -> writes the finished site into OUT_DIR, sets VERSION.
+build_site() {
+  local out="$1"
+  command -v rsvg-convert >/dev/null || die "rsvg-convert not found (apt install librsvg2-bin)."
+  command -v perl >/dev/null || die "perl not found."
+  load_config
+
+  local f
+  for f in index.html style.css app.js favicon.svg og.svg; do
+    [[ -f "$SITE_SRC/$f" ]] || die "Missing $SITE_SRC/$f"
+  done
+
+  # Version = UTC timestamp + short hash of sources and config.
+  # Changes on every install/update, so browsers always fetch the matching app.js/style.css.
+  local hash
+  hash="$(
+    { cat "$SITE_SRC"/index.html "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/og.svg "$SITE_SRC"/favicon.svg
+      printf '%s\0' "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN"; } | sha256sum | cut -c1-8
+  )"
+  VERSION="$(date -u +%Y%m%d%H%M%S)-$hash"
+
+  rm -rf "$out"
+  mkdir -p "$out"
+  cp "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/favicon.svg "$SITE_SRC"/og.svg "$out"/
+
+  B_HER_NAME="$HER_NAME" B_YOUR_NAME="$YOUR_NAME" B_MESSAGE="$MESSAGE" \
+  B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" \
+    perl -pe "$SUBST_PERL" "$SITE_SRC/index.html" > "$out/index.html"
+
+  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION)__' "$out/index.html"; then
+    die "Placeholder left in index.html after substitution."
+  fi
+
+  rsvg-convert -w 1200 -h 630 -o "$out/og.png" "$SITE_SRC/og.svg"
+  # iOS draws transparent corners black, so give the icon a solid background.
+  rsvg-convert -w 180 -h 180 -b '#fde3ec' -o "$out/apple-touch-icon.png" "$SITE_SRC/favicon.svg"
+}
+
+# deploy_site -> build and atomically swap into $WEB_ROOT (root:root, 644/755).
+deploy_site() {
+  local new old
+  BUILD_TMP="$(mktemp -d)"
+  trap 'rm -rf "${BUILD_TMP:-}"' EXIT
+  build_site "$BUILD_TMP/site"
+
+  new="${WEB_ROOT}.new"
+  old="${WEB_ROOT}.old"
+  rm -rf "$new" "$old"
+  mkdir -p "$(dirname "$WEB_ROOT")"
+  cp -r "$BUILD_TMP/site" "$new"
+  chown -R root:root "$new"
+  find "$new" -type d -exec chmod 755 {} +
+  find "$new" -type f -exec chmod 644 {} +
+
+  if [[ -d "$WEB_ROOT" ]]; then mv "$WEB_ROOT" "$old"; fi
+  mv "$new" "$WEB_ROOT"
+  rm -rf "$old"
+  log "Site deployed to $WEB_ROOT (version $VERSION)"
+}
+
+# Make sure nginx.conf contains exactly one active "server_tokens off;".
+ensure_server_tokens_off() {
+  local conf=/etc/nginx/nginx.conf
+  [[ -f "$conf" ]] || die "$conf not found"
+  if grep -qE '^[[:space:]]*server_tokens[[:space:]]' "$conf"; then
+    sed -i -E 's/^([[:space:]]*)server_tokens[[:space:]]+[^;]*;/\1server_tokens off;/' "$conf"
+  elif grep -qE '^[[:space:]]*#[[:space:]]*server_tokens[[:space:]]' "$conf"; then
+    sed -i -E '0,/^([[:space:]]*)#[[:space:]]*server_tokens[[:space:]]+[^;]*;/s//\1server_tokens off;/' "$conf"
+  else
+    sed -i -E '0,/^[[:space:]]*http[[:space:]]*\{/s//&\n\tserver_tokens off;/' "$conf"
+  fi
+  grep -qE '^[[:space:]]*server_tokens off;' "$conf" || die "Could not set server_tokens off in $conf"
+}
+
+nginx_reload() {
+  nginx -t
+  if has_systemd; then
+    systemctl enable nginx >/dev/null 2>&1 || true
+    if systemctl is-active --quiet nginx; then systemctl reload nginx; else systemctl start nginx; fi
+  else
+    if [[ -f /run/nginx.pid ]] && kill -0 "$(cat /run/nginx.pid)" 2>/dev/null; then nginx -s reload; else nginx; fi
+  fi
+}
+
+check_title() {
+  local title
+  for _ in 1 2 3 4 5; do
+    if title="$(curl -fsS --max-time 5 http://127.0.0.1/ | grep -o '<title>[^<]*</title>')"; then
+      log "HTTP check OK: $title"
+      return 0
+    fi
+    sleep 1
+  done
+  die "HTTP check failed: could not read <title> from http://127.0.0.1/"
+}
+
+# ---------------------------------------------------------------------------
+# Firewall: ufw first; if ufw cannot work (common in unprivileged LXC),
+# fall back to an equivalent nftables ruleset.
+# ---------------------------------------------------------------------------
+
+FW_MARKER=/etc/birthday-firewall          # contains "ufw" or "nftables"
+NFT_CONF=/etc/nftables.conf
+NFT_BACKUP=/etc/nftables.conf.birthday-backup
+
+# nftables ruleset equivalent to: ufw default deny incoming, allow outgoing,
+# allow 22/tcp, allow 80/tcp from NPM. Pass "no-http" to omit the port 80 rule.
+nft_ruleset() {
+  local http_rule="        ip saddr $NPM_IP tcp dport 80 accept comment \"http from NPM\""
+  [[ "${1:-}" == "no-http" ]] && http_rule="        # (http from NPM removed by teardown.sh)"
+  cat <<NFT
+#!/usr/sbin/nft -f
+# Managed by birthday install.sh — same policy as the ufw rules.
+table inet birthday_fw
+delete table inet birthday_fw
+
+table inet birthday_fw {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        ct state established,related accept
+        ct state invalid drop
+        iif "lo" accept
+        meta l4proto { icmp, ipv6-icmp } accept
+        tcp dport 22 accept comment "ssh"
+$http_rule
+    }
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+    }
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+}
+NFT
+}
+
+setup_ufw() {
+  command -v ufw >/dev/null || return 1
+  ufw default deny incoming  >/dev/null || return 1
+  ufw default allow outgoing >/dev/null || return 1
+  ufw allow 22/tcp >/dev/null || return 1
+  ufw allow from "$NPM_IP" to any port 80 proto tcp >/dev/null || return 1
+  ufw --force enable >/dev/null 2>&1 || return 1
+  ufw status 2>/dev/null | grep -q '^Status: active' || return 1
+  # Make sure the rules really are loaded in the kernel.
+  ufw status 2>/dev/null | grep -qE "^80/tcp[[:space:]]+ALLOW( IN)?[[:space:]]+$NPM_IP" || return 1
+  return 0
+}
+
+setup_nftables() {
+  log "Falling back to nftables"
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -q nftables >/dev/null
+  # Turn ufw off so the two do not fight.
+  if command -v ufw >/dev/null; then ufw --force disable >/dev/null 2>&1 || true; fi
+  if has_systemd; then systemctl disable --now ufw >/dev/null 2>&1 || true; fi
+
+  if [[ -f "$NFT_CONF" && ! -f "$NFT_BACKUP" ]] && ! grep -q 'Managed by birthday install.sh' "$NFT_CONF"; then
+    cp -a "$NFT_CONF" "$NFT_BACKUP"
+  fi
+  nft_ruleset > "$NFT_CONF.tmp"
+  nft -c -f "$NFT_CONF.tmp" || { rm -f "$NFT_CONF.tmp"; return 1; }
+  mv "$NFT_CONF.tmp" "$NFT_CONF"
+  chmod 755 "$NFT_CONF"
+  nft -f "$NFT_CONF" || return 1
+  if has_systemd; then systemctl enable nftables >/dev/null 2>&1 || true; fi
+  nft list table inet birthday_fw >/dev/null || return 1
+  return 0
+}
+
+setup_firewall() {
+  log "Configuring firewall (deny in; allow 22/tcp; allow 80/tcp from $NPM_IP)"
+  if setup_ufw; then
+    echo ufw > "$FW_MARKER"
+    log "Firewall: ufw active"
+    ufw status verbose | sed 's/^/    /'
+    return 0
+  fi
+  warn "ufw could not be enabled (normal in an unprivileged LXC)."
+  if command -v ufw >/dev/null; then ufw --force disable >/dev/null 2>&1 || true; fi
+  if setup_nftables; then
+    echo nftables > "$FW_MARKER"
+    log "Firewall: nftables active"
+    nft list table inet birthday_fw | sed 's/^/    /'
+    return 0
+  fi
+  return 1
+}
+
+remove_firewall_rule() {
+  local mode=""
+  [[ -f "$FW_MARKER" ]] && mode="$(cat "$FW_MARKER")"
+  case "$mode" in
+    ufw)
+      ufw --force delete allow from "$NPM_IP" to any port 80 proto tcp >/dev/null 2>&1 || true
+      log "Removed ufw rule for port 80 (ssh rule and default deny kept)"
+      ;;
+    nftables)
+      nft_ruleset no-http > "$NFT_CONF"
+      nft -f "$NFT_CONF" || warn "Could not reload nftables"
+      log "Removed nftables rule for port 80 (ssh rule and default drop kept)"
+      ;;
+    *)
+      warn "No firewall marker ($FW_MARKER); trying ufw anyway"
+      if command -v ufw >/dev/null; then
+        ufw --force delete allow from "$NPM_IP" to any port 80 proto tcp >/dev/null 2>&1 || true
+      fi
+      ;;
+  esac
+  rm -f "$FW_MARKER"
+}
