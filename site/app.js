@@ -556,12 +556,47 @@
     letterEl.hidden = false;
     letterEl.scrollTop = 0;
     letterEl.classList.remove('open', 'tall');
+    // Shrink the letter to fit the screen; unfolding only looks right when it does.
+    letterEl.classList.toggle('tall', !fitLetter());
     void letterEl.offsetWidth; // restart the unfold animation
-    // Unfolding only looks right when the whole letter is on screen.
-    letterEl.classList.toggle('tall', letterPaper.offsetHeight > letterEl.clientHeight);
     letterEl.classList.add('open');
     letterPaper.focus({ preventScroll: true });
   }
+
+  // Scales the letter (CSS zoom via --fit) so all of it is on screen, but never
+  // below MIN_FIT so it stays readable. Returns false if it still has to scroll.
+  const MIN_FIT = 0.7;
+  function fitLetter() {
+    const room = () => {
+      const cs = getComputedStyle(letterEl);
+      return letterEl.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    };
+    const fits = (z) => {
+      letterPaper.style.setProperty('--fit', String(z));
+      return letterPaper.getBoundingClientRect().height <= room();
+    };
+    letterPaper.style.removeProperty('--fit');
+    letterEl.classList.remove('fit');
+    if (letterPaper.getBoundingClientRect().height <= room()) return true;
+    letterEl.classList.add('fit');
+    if (fits(1)) return true;
+    if (!fits(MIN_FIT)) return false;
+    let lo = MIN_FIT, hi = 1;
+    for (let i = 0; i < 7; i++) {
+      const mid = (lo + hi) / 2;
+      if (fits(mid)) lo = mid; else hi = mid;
+    }
+    fits(Math.floor(lo * 1000) / 1000);
+    return true;
+  }
+
+  // Refit when the phone is turned (width changes), not when the address bar moves.
+  let fitWidth = window.innerWidth;
+  window.addEventListener('resize', () => {
+    if (window.innerWidth === fitWidth) return;
+    fitWidth = window.innerWidth;
+    if (!letterEl.hidden) letterEl.classList.toggle('tall', !fitLetter());
+  });
 
   function hideOverlays() {
     wishEl.hidden = true;

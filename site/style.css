@@ -420,9 +420,19 @@ body::before {
   backdrop-filter: blur(5px);
 }
 
+/* Letter shrunk to fit the screen (phones): less empty space around it. */
+.letter.fit {
+  padding-top: max(1rem, calc(env(safe-area-inset-top) + 0.75rem));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
 .letter-paper {
   position: relative;
-  width: min(100%, 24rem);
+  /* --fit (set by app.js) scales the whole letter down so it fits on one screen.
+     The width is divided back out, so the paper keeps its size and only the
+     writing gets smaller (which also makes the lines longer and the letter shorter). */
+  zoom: var(--fit, 1);
+  width: min(100%, calc(24rem / var(--fit, 1)));
   margin: auto;
   padding: 2.5rem 1.9rem 1.9rem;
   background: var(--paper);
