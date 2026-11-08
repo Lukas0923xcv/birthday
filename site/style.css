@@ -476,17 +476,9 @@ body::before {
 .letter-body:empty { display: none; }
 .letter-body p:first-child { margin-top: 1.4rem; }
 
-.letter.open .letter-paper { animation: unfold 1s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
-
-@keyframes unfold {
-  0%   { clip-path: inset(33.3% 0 33.3% 0); transform: translateY(18%) scaleY(0.98); opacity: 0.4; }
-  45%  { clip-path: inset(0 0 33.3% 0); opacity: 1; }
-  100% { clip-path: inset(0 0 0 0); transform: none; opacity: 1; }
-}
-
-/* A letter taller than the screen (phones): the fold would end mid-screen and then
-   jump down a second later, so it simply rises into place instead. */
-.letter.open.tall .letter-paper { animation-name: rise-in; animation-duration: 0.8s; }
+/* The whole letter appears at once (a staged unfold showed the top first and the
+   bottom a moment later, which looked broken on phones). */
+.letter.open .letter-paper { animation: rise-in 0.8s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
 
 @keyframes rise-in {
   from { transform: translateY(1.5rem); opacity: 0; }

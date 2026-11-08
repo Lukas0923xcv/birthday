@@ -555,10 +555,9 @@
   function showLetter() {
     letterEl.hidden = false;
     letterEl.scrollTop = 0;
-    letterEl.classList.remove('open', 'tall');
-    // Shrink the letter to fit the screen; unfolding only looks right when it does.
-    letterEl.classList.toggle('tall', !fitLetter());
-    void letterEl.offsetWidth; // restart the unfold animation
+    letterEl.classList.remove('open');
+    fitLetter();
+    void letterEl.offsetWidth; // restart the opening animation
     letterEl.classList.add('open');
     letterPaper.focus({ preventScroll: true });
   }
@@ -595,7 +594,7 @@
   window.addEventListener('resize', () => {
     if (window.innerWidth === fitWidth) return;
     fitWidth = window.innerWidth;
-    if (!letterEl.hidden) letterEl.classList.toggle('tall', !fitLetter());
+    if (!letterEl.hidden) fitLetter();
   });
 
   function hideOverlays() {
