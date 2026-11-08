@@ -555,8 +555,10 @@
   function showLetter() {
     letterEl.hidden = false;
     letterEl.scrollTop = 0;
-    letterEl.classList.remove('open');
+    letterEl.classList.remove('open', 'tall');
     void letterEl.offsetWidth; // restart the unfold animation
+    // Unfolding only looks right when the whole letter is on screen.
+    letterEl.classList.toggle('tall', letterPaper.offsetHeight > letterEl.clientHeight);
     letterEl.classList.add('open');
     letterPaper.focus({ preventScroll: true });
   }
