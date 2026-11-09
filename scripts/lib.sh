@@ -11,7 +11,7 @@ LETTER_FILE="${LETTER_FILE:-$(dirname "$SITE_ENV")/letter.txt}"
 CONFIG_DIR="$(dirname "$SITE_ENV")"
 WEB_ROOT="${WEB_ROOT:-/var/www/birthday}"
 
-NPM_IP="10.0.100.10"
+NPM_IP=""   # set from site.env by load_config
 
 log()  { printf '\033[1;35m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[warn]\033[0m %s\n' "$*" >&2; }
@@ -26,7 +26,7 @@ has_systemd() { [[ -d /run/systemd/system ]]; }
 # Parse site.env without executing it. Accepts KEY=value, KEY="value", KEY='value'.
 load_config() {
   [[ -f "$SITE_ENV" ]] || die "Config not found: $SITE_ENV (copy site.env.example to site.env and edit it)."
-  HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS="" SECRET="" PHOTO_CAPTION=""
+  HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS="" SECRET="" PHOTO_CAPTION="" NPM_IP=""
   local line key val n=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
@@ -41,7 +41,7 @@ load_config() {
       val="${val:1:${#val}-2}"
     fi
     case "$key" in
-      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION) printf -v "$key" '%s' "$val" ;;
+      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP) printf -v "$key" '%s' "$val" ;;
       *) warn "$SITE_ENV:$n: unknown key $key (ignored)" ;;
     esac
   done < "$SITE_ENV"
@@ -59,6 +59,22 @@ load_config() {
   DOMAIN="${DOMAIN,,}"
   [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] \
     || die "DOMAIN must be a bare host name like birthday.example.com (no https://, no path), got '$DOMAIN'"
+  valid_ipv4 "$NPM_IP" \
+    || die "NPM_IP must be the IPv4 address of Nginx Proxy Manager, e.g. 192.168.50.10 (got '$NPM_IP')"
+}
+
+valid_ipv4() {
+  local ip="$1" o
+  [[ "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
+  for o in "${BASH_REMATCH[@]:1}"; do (( 10#$o <= 255 )) || return 1; done
+}
+
+# Read only NPM_IP from site.env (for teardown, which must not die on a broken config).
+read_npm_ip() {
+  [[ -f "$SITE_ENV" ]] || return 0
+  local v
+  v="$(sed -nE 's/^[[:space:]]*NPM_IP[[:space:]]*=[[:space:]]*["'"'"']?([0-9.]+)["'"'"']?[[:space:]]*$/\1/p' "$SITE_ENV" | tail -n1)"
+  valid_ipv4 "$v" && printf '%s' "$v"
 }
 
 # Perl program that fills in the placeholders (HTML-escaped).
@@ -273,7 +289,7 @@ imagemagick_cmd() {
 # fall back to an equivalent nftables ruleset.
 # ---------------------------------------------------------------------------
 
-FW_MARKER=/etc/birthday-firewall          # contains "ufw" or "nftables"
+FW_MARKER=/etc/birthday-firewall          # line 1: "ufw" or "nftables", line 2: NPM_IP
 NFT_CONF=/etc/nftables.conf
 NFT_BACKUP=/etc/nftables.conf.birthday-backup
 
@@ -344,7 +360,7 @@ setup_nftables() {
 setup_firewall() {
   log "Configuring firewall (deny in; allow 22/tcp; allow 80/tcp from $NPM_IP)"
   if setup_ufw; then
-    echo ufw > "$FW_MARKER"
+    printf 'ufw\n%s\n' "$NPM_IP" > "$FW_MARKER"
     log "Firewall: ufw active"
     ufw status verbose | sed 's/^/    /'
     return 0
@@ -352,7 +368,7 @@ setup_firewall() {
   warn "ufw could not be enabled (normal in an unprivileged LXC)."
   if command -v ufw >/dev/null; then ufw --force disable >/dev/null 2>&1 || true; fi
   if setup_nftables; then
-    echo nftables > "$FW_MARKER"
+    printf 'nftables\n%s\n' "$NPM_IP" > "$FW_MARKER"
     log "Firewall: nftables active"
     nft list table inet birthday_fw | sed 's/^/    /'
     return 0
@@ -362,9 +378,14 @@ setup_firewall() {
 
 remove_firewall_rule() {
   local mode=""
-  [[ -f "$FW_MARKER" ]] && mode="$(cat "$FW_MARKER")"
+  if [[ -f "$FW_MARKER" ]]; then
+    mode="$(sed -n 1p "$FW_MARKER")"
+    NPM_IP="$(sed -n 2p "$FW_MARKER")"
+  fi
+  [[ -n "$NPM_IP" ]] || NPM_IP="$(read_npm_ip)"
   case "$mode" in
     ufw)
+      [[ -n "$NPM_IP" ]] || warn "NPM_IP unknown (no marker, no site.env); remove the port 80 rule by hand: ufw status numbered"
       ufw --force delete allow from "$NPM_IP" to any port 80 proto tcp >/dev/null 2>&1 || true
       log "Removed ufw rule for port 80 (ssh rule and default deny kept)"
       ;;

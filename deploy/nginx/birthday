@@ -1,8 +1,8 @@
 # /etc/nginx/sites-available/birthday — static birthday page, plain HTTP for NPM only.
-# TLS, HTTP/2 and HSTS are handled by Nginx Proxy Manager (10.0.100.10).
+# TLS, HTTP/2 and HSTS are handled by Nginx Proxy Manager (NPM_IP in site.env).
 
 server {
-    # IPv4 only: NPM (10.0.100.10) is the only client.
+    # IPv4 only: NPM is the only client.
     listen 80 default_server;
     server_name _;
 

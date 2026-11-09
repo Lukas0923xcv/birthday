@@ -44,13 +44,13 @@ scripts/build.sh      nur bauen, nichts installieren (lokale Vorschau)
 tests/smoke.cjs       Headless-Browsertest (Playwright)
 ```
 
-Internet → pfSense (GeoIP: nur CH/AT/DE) → NPM `10.0.100.10` (HTTPS, Wildcard-Zertifikat,
+Internet → pfSense (GeoIP: nur CH/AT/DE) → NPM (`NPM_IP` in `site.env`, HTTPS, Wildcard-Zertifikat,
 HSTS) → Container `:80` (nginx, nur HTTP, nur von NPM erreichbar).
 
 ## 1. Container anlegen
 
 Siehe [deploy/pct-create.md](deploy/pct-create.md) (unprivilegiert, `nesting=1`,
-1 Kern, 256 MB RAM, 4 GB, `vmbr2`, statische IP, Gateway/DNS `10.0.100.1`, Pool `DMZ`).
+1 Kern, 256 MB RAM, 4 GB, `vmbr2`, statische IP, Gateway/DNS deines DMZ-Netzes, Pool `DMZ`).
 
 ## 2. Installieren (Einzeiler)
 
@@ -149,7 +149,7 @@ cd /opt/birthday && cp letter.txt.example letter.txt && nano letter.txt && ./scr
    `?v=<Version>` wird an CSS/JS/Bilder gehängt. Danach landet alles in
    `/var/www/birthday` (root:root, 644/755).
 4. Firewall: `ufw` mit default deny in, `22/tcp` erlaubt, `80/tcp` nur von
-   `10.0.100.10`. Falls ufw im unprivilegierten LXC nicht startet, wird
+   `NPM_IP`. Falls ufw im unprivilegierten LXC nicht startet, wird
    `nftables` mit denselben Regeln eingerichtet (`/etc/nftables.conf`, ein
    Backup des Originals liegt daneben).
 5. `nginx -t`, reload, enable, und zum Schluss ein `curl`-Check auf den `<title>`.
@@ -162,7 +162,7 @@ Das Skript kann beliebig oft laufen.
 
 | Tab | Einstellung |
 |---|---|
-| Details | Domain: deine `DOMAIN` · Scheme **http** · Forward Hostname/IP: **Container-IP** (z. B. `10.0.100.20`) · Port **80** |
+| Details | Domain: deine `DOMAIN` · Scheme **http** · Forward Hostname/IP: **Container-IP** (z. B. `192.168.50.20`) · Port **80** |
 | Details | **Block Common Exploits: an** · Websockets: aus · Cache Assets: aus |
 | Details | Access List: **Publicly Accessible** |
 | SSL | Wildcard-Zertifikat wählen · **Force SSL** an · **HTTP/2** an · **HSTS** an (Subdomains nur, wenn das für deine Domain passt) |

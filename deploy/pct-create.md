@@ -1,7 +1,7 @@
 # Container anlegen (Proxmox)
 
 Beispiel für Container **999**: unprivilegiert, Debian 13, 1 Kern, 256 MB RAM,
-4 GB Disk, an `vmbr2` (DMZ, 10.0.100.0/24), statische IP, Pool `DMZ`, startet
+4 GB Disk, an `vmbr2` (DMZ-Netz), statische IP, Pool `DMZ`, startet
 mit dem Host.
 
 Auf dem Proxmox-Host als root:
@@ -22,8 +22,8 @@ pct create 999 local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst \
   --memory 256 \
   --swap 256 \
   --rootfs local-lvm:4 \
-  --net0 name=eth0,bridge=vmbr2,ip=10.0.100.20/24,gw=10.0.100.1,firewall=1 \
-  --nameserver 10.0.100.1 \
+  --net0 name=eth0,bridge=vmbr2,ip=192.168.50.20/24,gw=192.168.50.1,firewall=1 \
+  --nameserver 192.168.50.1 \
   --searchdomain lan \
   --pool DMZ \
   --onboot 1 \
@@ -39,7 +39,7 @@ pct enter 999
 
 Anpassen:
 
-- `10.0.100.20/24` → freie IP in der DMZ (diese IP trägst du in NPM als Forward-Host ein).
+- `192.168.50.20/24` und `192.168.50.1` → freie IP und Gateway/DNS deiner DMZ (diese IP trägst du in NPM als Forward-Host ein).
 - `local-lvm` → dein Storage.
 - `--ssh-public-keys` → Datei mit deinem öffentlichen Schlüssel (oder weglassen).
 - `--password` fragt interaktiv nach dem root-Passwort.

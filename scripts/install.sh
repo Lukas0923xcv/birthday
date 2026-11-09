@@ -39,8 +39,13 @@ fi
 # --- nginx configuration ----------------------------------------------------
 log "Installing nginx configuration"
 rm -f /etc/nginx/sites-enabled/default
-install -o root -g root -m 644 "$REPO_DIR/deploy/nginx/birthday-http.conf" /etc/nginx/conf.d/birthday-http.conf
-install -o root -g root -m 644 "$REPO_DIR/deploy/nginx/birthday" /etc/nginx/sites-available/birthday
+# __NPM_IP__ in the templates becomes NPM_IP from site.env.
+install_nginx_conf() {
+  sed "s/__NPM_IP__/$NPM_IP/g" "$1" > "$2.tmp"
+  chown root:root "$2.tmp" && chmod 644 "$2.tmp" && mv "$2.tmp" "$2"
+}
+install_nginx_conf "$REPO_DIR/deploy/nginx/birthday-http.conf" /etc/nginx/conf.d/birthday-http.conf
+install_nginx_conf "$REPO_DIR/deploy/nginx/birthday" /etc/nginx/sites-available/birthday
 ln -sfn /etc/nginx/sites-available/birthday /etc/nginx/sites-enabled/birthday
 ensure_server_tokens_off
 
