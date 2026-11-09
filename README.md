@@ -79,6 +79,7 @@ MESSAGE="…"           # kurze Nachricht oben im Brief, \n = Zeilenumbruch; lee
 YOUR_NAME="…"         # „– …“
 CANDLES=9             # 1–15
 DOMAIN="geburtstag.example.ch"   # ohne https://, für og:image/og:url
+NPM_IP="192.168.50.10"         # IP von Nginx Proxy Manager (Firewall + Real-IP), Pflicht
 ```
 
 Die Werte werden HTML-escaped. `site.env` wird nicht ausgeführt, nur gelesen.
