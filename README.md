@@ -25,8 +25,8 @@ Nginx Proxy Manager.
   `site.env` (gitignored). Die Skripte setzen sie beim Installieren ein.
 
 > **Privat oder öffentlich?** Im Repo sind keine Secrets und kein persönlicher
-> Text. Trotzdem: **privat halten.** Sonst findet sie es vielleicht vorher, und
-> die Infrastruktur-Details (DMZ-Netz, NPM-IP) gehen niemanden etwas an.
+> Text. Öffentlich geht also, aber dann kann sie die Überraschung vorher hier
+> entdecken. Wer das vermeiden will, stellt das Repo bis zum Geburtstag auf privat.
 
 ## Aufbau
 
@@ -61,7 +61,7 @@ cd ~ && apt-get update && apt-get install -y git && git clone https://github.com
 ```
 
 Das klont das Repo nach `/opt/birthday`, öffnet `site.env` zum Bearbeiten und
-installiert danach alles. Weil das Repo privat ist, fragt `git clone` nach
+installiert danach alles. Ist das Repo privat, fragt `git clone` nach
 Benutzername und Passwort: als Passwort einen **GitHub Personal Access Token**
 (fine-grained, nur dieses Repo, nur „Contents: read“) eingeben.
 
