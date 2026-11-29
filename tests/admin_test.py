@@ -342,6 +342,50 @@ def run(base, state, web, preview):
     check(sorted(os.listdir(web)) == live_before, "web root still holds only the secret path")
     c.post("/admin/design/activate", {"csrf": csrf, "id": "default"})
 
+    print("Cake styles / palettes:")
+    opts = __import__("json").load(open(os.path.join(REPO, "site", "options.json"), encoding="utf-8"))
+    check(len(opts["styles"]) >= 10 and len(opts["palettes"]) >= 15, f"{len(opts['styles'])} styles x {len(opts['palettes'])} palettes")
+    _, html = c.dashboard()
+    check('id="torte"' in html and 'id="gallery"' in html and html.count('<details class="g-group"') == 3,
+          "Torte & Farben section with 3 collapsed gallery groups")
+    check("<details class=\"g-group\" open" not in html, "gallery groups closed by default")
+    for asset in ("options.js", "cake.js"):
+        st, h, body = c.get(f"/admin/design-assets/{asset}")
+        check(st == 200 and h.get("Content-Type", "").startswith("text/javascript") and len(body) > 1000, f"admin serves {asset}")
+        st, _, _ = Client(base).get(f"/admin/design-assets/{asset}")
+        check(st == 303, f"{asset} needs a login")
+    st, _, body = c.get("/admin/static/gallery.js")
+    check(st == 200 and b"BdayCake" in body, "gallery.js served")
+    c.post("/admin/cake", {"csrf": csrf, "CAKE_STYLE": "drip", "PALETTE": "lavendel", "PALETTE_SCOPE": "cake"})
+    idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
+    check('data-cake="drip" data-palette="lavendel" data-scope="cake"' in idx, "cake style/palette/scope published")
+    check(os.path.isfile(os.path.join(web, secret, "options.js")) and os.path.isfile(os.path.join(web, secret, "cake.js")),
+          "options.js + cake.js published")
+    check((env_value(state, "CAKE_STYLE"), env_value(state, "PALETTE"), env_value(state, "PALETTE_SCOPE")) == ("drip", "lavendel", "cake"),
+          "saved in site.env")
+    before = open(os.path.join(state, "site.env")).read()
+    c.post("/admin/cake", {"csrf": csrf, "CAKE_STYLE": "gibtsnicht", "PALETTE": "lavendel", "PALETTE_SCOPE": "page"})
+    _, html = c.dashboard()
+    check(any(k == "error" for k, _ in c.flashes(html)) and open(os.path.join(state, "site.env")).read() == before,
+          "unknown style rejected, nothing saved")
+    c.post("/admin/cake", {"csrf": csrf, "CAKE_STYLE": "drip", "PALETTE": "x\"><script>", "PALETTE_SCOPE": "page"})
+    check(open(os.path.join(state, "site.env")).read() == before, "injection attempt in palette rejected")
+    st, h, _ = c.post("/admin/cake/preview", {"csrf": csrf, "CAKE_STYLE": "schleife", "PALETTE": "schokolade", "PALETTE_SCOPE": "page"})
+    pidx = os.path.join(preview, "default", "index.html")
+    check(st == 303 and h.get("Location") == "/admin/preview/default/", "preview of an unsaved choice")
+    check('data-cake="schleife" data-palette="schokolade" data-scope="page"' in open(pidx, encoding="utf-8").read(),
+          "preview uses the unsaved choice")
+    check("Lea &lt;3" in open(pidx, encoding="utf-8").read(), "preview has the saved texts")
+    check(open(os.path.join(state, "site.env")).read() == before and env_value(state, "PALETTE") == "lavendel",
+          "preview does not save anything")
+    check(not [f for f in os.listdir(preview) if f.startswith(".")], "no temporary files left in the preview root")
+    c.post("/admin/design/activate", {"csrf": csrf, "id": "luftballons"})
+    _, html = c.dashboard()
+    check('name="activate_default"' in html, "with another design active, the cake form offers to switch to Klassisch")
+    c.post("/admin/cake", {"csrf": csrf, "CAKE_STYLE": "naked", "PALETTE": "erdbeere", "PALETTE_SCOPE": "page", "activate_default": "1"})
+    idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
+    check(env_value(state, "DESIGN") == "default" and 'data-cake="naked"' in idx, "saving the cake switches back to Klassisch")
+
     print("Link / domain:")
     c.post("/admin/link", {"csrf": csrf})
     check(env_value(state, "SECRET") == secret, "new link needs the confirmation checkbox")

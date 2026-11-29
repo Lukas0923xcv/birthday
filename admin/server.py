@@ -444,6 +444,23 @@ def read_manifest(folder):
         return {}
 
 
+def cake_options():
+    """Cake styles / palettes of the built-in design (site/options.json)."""
+    try:
+        data = json.loads(read_text(os.path.join(DEFAULT_DESIGN_DIR, "options.json")))
+        return data if isinstance(data, dict) else {}
+    except (ValueError, OSError):
+        return {}
+
+
+def cake_choice(cfg):
+    o = cake_options()
+    d = o.get("defaults", {})
+    return (cfg.get("CAKE_STYLE") or d.get("cake", "klassisch"),
+            cfg.get("PALETTE") or d.get("palette", "salbei"),
+            cfg.get("PALETTE_SCOPE") or d.get("scope", "page"))
+
+
 def builtin_ids():
     """"default" (site/) plus the designs shipped in designs/<id>/."""
     ids = ["default"]
@@ -685,16 +702,21 @@ def remove_preview(did):
         shutil.rmtree(os.path.join(PREVIEW_ROOT, did), ignore_errors=True)
 
 
-def build_preview(did):
+def build_preview(did, overrides=None):
     """Build design `did` with the current texts/photo into PREVIEW_ROOT/<did>/.
-    Returns (ok, log)."""
+    `overrides` are unsaved site.env values (e.g. cake style) for this preview
+    only: they go into a temporary copy of site.env. Returns (ok, log)."""
     folder = design_dir(did)
     os.makedirs(PREVIEW_ROOT, exist_ok=True)
     tmp = tempfile.mkdtemp(dir=PREVIEW_ROOT, prefix=".build-")
     try:
         out = os.path.join(tmp, "site")
-        ok, log_out = run_script([os.path.join(REPO_DIR, "scripts", "build.sh"), out],
-                                 {"BIRTHDAY_DESIGN_DIR": folder}, timeout=180)
+        extra = {"BIRTHDAY_DESIGN_DIR": folder}
+        if overrides:
+            env_copy = os.path.join(tmp, "site.env")
+            write_atomic(env_copy, update_env(read_text(SITE_ENV), overrides), 0o600)
+            extra.update({"SITE_ENV": env_copy, "BIRTHDAY_CONFIG_DIR": STATE_DIR})
+        ok, log_out = run_script([os.path.join(REPO_DIR, "scripts", "build.sh"), out], extra, timeout=180)
         if not ok:
             return False, log_out
         make_tree_public(out)
@@ -869,6 +891,72 @@ def login_page(error=""):
     return auth_card("Anmelden", "Admin-Konsole der Geburtstagsseite.", fields, "/admin/login", "Anmelden", error)
 
 
+def cake_section(csrf, cfg, active):
+    o = cake_options()
+    styles, palettes, scopes = o.get("styles", []), o.get("palettes", []), o.get("scopes", [])
+    if not styles or not palettes:
+        return ""
+    cur_style, cur_pal, cur_scope = cake_choice(cfg)
+
+    def options(items, cur):
+        return "".join(f'<option value="{e(i["id"])}"{" selected" if i["id"] == cur else ""}>{e(i["name"])}</option>'
+                       for i in items)
+
+    scope_html = "".join(
+        f'<label class="check"><input type="radio" name="PALETTE_SCOPE" value="{e(sc["id"])}"'
+        f'{" checked" if sc["id"] == cur_scope else ""}> {e(sc["name"])}</label>' for sc in scopes)
+    note = ""
+    if active != "default":
+        note = ('<label class="check"><input type="checkbox" name="activate_default" value="1" checked> '
+                'Design „Klassisch“ aktivieren <span class="muted">(Tortenform und Farben gibt es nur dort; '
+                f'gerade aktiv: <code>{e(active)}</code>)</span></label>')
+    combos = len(styles) * len(palettes)
+    return f"""
+<section class="card cake-card" id="torte">
+  <h2>Torte &amp; Farben <span class="muted small">(Design „Klassisch“)</span></h2>
+  <div class="cake-pick">
+    <div class="cake-stage" id="cake-stage" data-candles="{e(cfg.get('CANDLES', '5'))}" aria-hidden="true"></div>
+    <form method="post" action="/admin/cake" class="cake-form" id="cake-form">
+      {csrf}
+      <label>Tortenform
+        <select name="CAKE_STYLE" id="sel-style">{options(styles, cur_style)}</select>
+      </label>
+      <p class="muted small" id="style-desc"></p>
+      <label>Farbpalette
+        <select name="PALETTE" id="sel-palette">{options(palettes, cur_pal)}</select>
+      </label>
+      <fieldset class="scope"><legend>Farben gelten für</legend>{scope_html}</fieldset>
+      {note}
+      <div class="row">
+        <button class="primary">Speichern &amp; veröffentlichen</button>
+        <button formaction="/admin/cake/preview" formtarget="_blank">Vorschau dieser Auswahl</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="gallery" id="gallery" hidden>
+    <p class="muted small">Galerie: antippen übernimmt die Auswahl oben (noch nicht gespeichert).</p>
+    <details class="g-group" data-kind="styles">
+      <summary>Alle Tortenformen <span class="muted">({len(styles)}, in der gewählten Palette)</span></summary>
+      <div class="g-grid"></div>
+    </details>
+    <details class="g-group" data-kind="palettes">
+      <summary>Alle Farbpaletten <span class="muted">({len(palettes)}, mit der gewählten Tortenform)</span></summary>
+      <div class="g-grid"></div>
+    </details>
+    <details class="g-group" data-kind="all">
+      <summary>Alle Kombinationen <span class="muted">({combos}, nach Tortenform)</span></summary>
+      <div class="g-sub"></div>
+    </details>
+  </div>
+  <noscript><p class="muted small">Die Galerie braucht JavaScript.</p></noscript>
+  <script src="/admin/design-assets/options.js?v={css_version()}"></script>
+  <script src="/admin/design-assets/cake.js?v={css_version()}"></script>
+  <script src="/admin/static/gallery.js?v={css_version()}"></script>
+</section>
+"""
+
+
 def dashboard(sess):
     cfg = parse_env(read_text(SITE_ENV))
     csrf = f'<input type="hidden" name="csrf" value="{e(sess["csrf"])}">'
@@ -1002,6 +1090,8 @@ def dashboard(sess):
     {sig_del}
   </div>
 </section>
+
+{cake_section(csrf, cfg, active)}
 
 <section class="card">
   <h2>Design</h2>
@@ -1155,6 +1245,13 @@ class Handler(BaseHTTPRequestHandler):
             if not p:
                 return self.not_found()
             return self.serve_file(p, IMAGE_TYPES[ext])
+        if path == "/admin/design-assets/options.js":
+            js = "window.BDAY_OPTIONS = " + json.dumps(cake_options(), ensure_ascii=False) + ";\n"
+            return self.send(HTTPStatus.OK, js, "text/javascript; charset=utf-8")
+        if path == "/admin/design-assets/cake.js":
+            return self.serve_file(os.path.join(DEFAULT_DESIGN_DIR, "cake.js"), "text/javascript; charset=utf-8")
+        if path == "/admin/static/gallery.js":
+            return self.serve_file(os.path.join(STATIC_DIR, "gallery.js"), "text/javascript; charset=utf-8")
         if path == "/admin/help/designs":
             return self.serve_file(DESIGNS_GUIDE, "text/plain; charset=utf-8")
         m = re.fullmatch(r"/admin/design/download/([a-z0-9-]+)\.zip", path)
@@ -1216,6 +1313,8 @@ class Handler(BaseHTTPRequestHandler):
             "/admin/design/activate": self.post_design_activate,
             "/admin/design/delete": self.post_design_delete,
             "/admin/design/preview": self.post_design_preview,
+            "/admin/cake": self.post_cake,
+            "/admin/cake/preview": self.post_cake_preview,
             "/admin/password": self.post_password,
         }
         handler = routes.get(path)
@@ -1471,6 +1570,37 @@ class Handler(BaseHTTPRequestHandler):
             return self.redirect()
         ok, out = change_and_publish(lambda: write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"DESIGN": did})))
         self.report(sess, ok, out, f"Design „{did}“ ist jetzt aktiv.")
+
+    def cake_values(self, form):
+        o = cake_options()
+        vals = {"CAKE_STYLE": form.get("CAKE_STYLE"), "PALETTE": form.get("PALETTE"),
+                "PALETTE_SCOPE": form.get("PALETTE_SCOPE") or "page"}
+        ok = (any(x.get("id") == vals["CAKE_STYLE"] for x in o.get("styles", []))
+              and any(x.get("id") == vals["PALETTE"] for x in o.get("palettes", []))
+              and any(x.get("id") == vals["PALETTE_SCOPE"] for x in o.get("scopes", [])))
+        return vals if ok else None
+
+    def post_cake(self, sess, form):
+        vals = self.cake_values(form)
+        if not vals:
+            sess["flash"].append(("error", "Unbekannte Tortenform oder Farbpalette.", ""))
+            return self.redirect("/admin/#torte")
+        if form.get("activate_default") == "1":
+            vals["DESIGN"] = "default"
+        ok, out = change_and_publish(lambda: write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), vals)))
+        o = cake_options()
+        name = lambda kind, i: next((x["name"] for x in o.get(kind, []) if x["id"] == i), i)
+        self.report(sess, ok, out, f"Torte „{name('styles', vals['CAKE_STYLE'])}“ in „{name('palettes', vals['PALETTE'])}“ ist live.")
+
+    def post_cake_preview(self, sess, form):
+        vals = self.cake_values(form)
+        if not vals:
+            return self.send(HTTPStatus.BAD_REQUEST, preview_error_page("default", "Unbekannte Tortenform oder Farbpalette."))
+        with STATE_LOCK:
+            ok, out = build_preview("default", vals)
+        if not ok:
+            return self.send(HTTPStatus.INTERNAL_SERVER_ERROR, preview_error_page("default", out))
+        self.redirect("/admin/preview/default/")
 
     def post_design_preview(self, sess, form):
         did = form.get("id")

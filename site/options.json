@@ -1,0 +1,912 @@
+{
+ "defaults": {
+  "cake": "klassisch",
+  "palette": "salbei",
+  "scope": "page"
+ },
+ "scopes": [
+  {
+   "id": "page",
+   "name": "Ganze Seite"
+  },
+  {
+   "id": "cake",
+   "name": "Nur die Torte"
+  }
+ ],
+ "styles": [
+  {
+   "id": "klassisch",
+   "name": "Zweistöckig mit Guss",
+   "description": "Zwei Etagen, Guss auf der oberen, Streusel und Goldband unten, Pfingstrosen."
+  },
+  {
+   "id": "dreistoeckig",
+   "name": "Dreistöckig",
+   "description": "Drei Etagen mit Goldbändern und einer Blumenkaskade."
+  },
+  {
+   "id": "drip",
+   "name": "Drip Cake",
+   "description": "Eine hohe Torte mit langen Glasur-Tropfen und Sahnetupfen obendrauf."
+  },
+  {
+   "id": "naked",
+   "name": "Naked Cake",
+   "description": "Sichtbare Biskuitschichten mit Creme dazwischen, Beeren und Blätter obendrauf."
+  },
+  {
+   "id": "sahne",
+   "name": "Sahnetorte",
+   "description": "Breit und flach, mit Sahnerosetten am Rand und einer Perlenkante."
+  },
+  {
+   "id": "streusel",
+   "name": "Streusel-Party",
+   "description": "Zwei Etagen voller bunter Zuckerstreusel."
+  },
+  {
+   "id": "modern",
+   "name": "Modern & hoch",
+   "description": "Eine hohe Torte mit Farbverlauf, Blattgold und einem Blumenstrauss an der Seite."
+  },
+  {
+   "id": "tupfen",
+   "name": "Tupfen & Streifen",
+   "description": "Unten Tupfen, oben Streifen, Perlenkanten."
+  },
+  {
+   "id": "ombre",
+   "name": "Ombré",
+   "description": "Drei Etagen, die von dunkel nach hell verlaufen, mit Rosetten oben."
+  },
+  {
+   "id": "blumen",
+   "name": "Blumenkranz",
+   "description": "Zwei schlichte Etagen mit einem Kranz aus Blüten."
+  },
+  {
+   "id": "schleife",
+   "name": "Mit Schleife",
+   "description": "Zwei Etagen, eingepackt wie ein Geschenk, mit grosser Schleife."
+  }
+ ],
+ "palettes": [
+  {
+   "id": "salbei",
+   "name": "Salbei & Rosé",
+   "page": {
+    "bg1": "#e8eee4",
+    "bg2": "#d3dece",
+    "bg3": "#bfcdb9",
+    "ink": "#36443a",
+    "inkSoft": "#6f8270",
+    "accent": "#e6b3bd",
+    "accentDeep": "#a8616f",
+    "gold": "#c9a46a",
+    "paper": "#fffdf8",
+    "paperLine": "#e3d8c8",
+    "envelope": "#ebe0cf"
+   },
+   "cake": {
+    "bottom": "#f8f1e6",
+    "top": "#e6b3bd",
+    "drip": "#fff7ee",
+    "plate": "#fdfaf5",
+    "plateRim": "#e8e0d8",
+    "leaf": "#8fa588",
+    "sprinkles": [
+     "#d98fa0",
+     "#d4af5f",
+     "#ffffff",
+     "#c47a8c"
+    ],
+    "candles": [
+     "#fbf4ea",
+     "#e9b7c2"
+    ],
+    "flowerA": [
+     "#d98c9e",
+     "#efbcc8",
+     "#fae0e6"
+    ],
+    "flowerB": [
+     "#e9d3c0",
+     "#f8ece0",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ],
+    "confetti": [
+     "#e6b3bd",
+     "#d98fa0",
+     "#d4af5f",
+     "#f0d590",
+     "#fbf4ea",
+     "#ffffff",
+     "#a9bca1"
+    ]
+   }
+  },
+  {
+   "id": "rosengarten",
+   "name": "Rosengarten",
+   "page": {
+    "bg1": "#fbeef0",
+    "bg2": "#f3d6dc",
+    "bg3": "#e8bfc8",
+    "ink": "#4a2f38",
+    "inkSoft": "#8a6470",
+    "accent": "#f0b6c3",
+    "accentDeep": "#b0506a",
+    "gold": "#c9a46a",
+    "paper": "#fffafa",
+    "paperLine": "#ecd5da",
+    "envelope": "#f2dcd9"
+   },
+   "cake": {
+    "bottom": "#fff5f6",
+    "top": "#f4a7b9",
+    "drip": "#fffafa",
+    "plate": "#fffdfd",
+    "plateRim": "#ecdadd",
+    "leaf": "#9bb08f",
+    "sprinkles": [
+     "#e07a95",
+     "#f6d2dc",
+     "#d4af5f",
+     "#ffffff"
+    ],
+    "candles": [
+     "#ffffff",
+     "#f4a7b9"
+    ],
+    "flowerA": [
+     "#d76a87",
+     "#f0a3b6",
+     "#fbd9e2"
+    ],
+    "flowerB": [
+     "#f3e0d6",
+     "#fbefe8",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ]
+   }
+  },
+  {
+   "id": "lavendel",
+   "name": "Lavendel",
+   "page": {
+    "bg1": "#f1eef8",
+    "bg2": "#ded7ef",
+    "bg3": "#c9bfe4",
+    "ink": "#3b3450",
+    "inkSoft": "#776e92",
+    "accent": "#c7b6ea",
+    "accentDeep": "#7a5fae",
+    "gold": "#c9a46a",
+    "paper": "#fdfcff",
+    "paperLine": "#e1dbef",
+    "envelope": "#e6e0f1"
+   },
+   "cake": {
+    "bottom": "#f8f5ff",
+    "top": "#c9b6ec",
+    "drip": "#fdfbff",
+    "plate": "#fdfcff",
+    "plateRim": "#e4dff0",
+    "leaf": "#94a88f",
+    "sprinkles": [
+     "#9d84d6",
+     "#f1c4d8",
+     "#d4af5f",
+     "#ffffff"
+    ],
+    "candles": [
+     "#fbf8ff",
+     "#d9c8f2"
+    ],
+    "flowerA": [
+     "#9b7fd0",
+     "#c8b4ec",
+     "#ece3fb"
+    ],
+    "flowerB": [
+     "#f2d9e6",
+     "#fbeef4",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ]
+   }
+  },
+  {
+   "id": "pfirsich",
+   "name": "Pfirsich",
+   "page": {
+    "bg1": "#fdf1e8",
+    "bg2": "#f8dcc8",
+    "bg3": "#f0c6aa",
+    "ink": "#4a3428",
+    "inkSoft": "#8c6a58",
+    "accent": "#f6b58e",
+    "accentDeep": "#c0643d",
+    "gold": "#c99a5a",
+    "paper": "#fffcf8",
+    "paperLine": "#efdccb",
+    "envelope": "#f3e0cf"
+   },
+   "cake": {
+    "bottom": "#fff7ef",
+    "top": "#f7b48d",
+    "drip": "#fffaf3",
+    "plate": "#fffdf9",
+    "plateRim": "#eee0d3",
+    "leaf": "#9aae86",
+    "sprinkles": [
+     "#ef8e65",
+     "#f9d6a4",
+     "#ffffff",
+     "#d4af5f"
+    ],
+    "candles": [
+     "#fffaf2",
+     "#f9c9a8"
+    ],
+    "flowerA": [
+     "#e9845f",
+     "#f6b591",
+     "#fde3d2"
+    ],
+    "flowerB": [
+     "#f9e6c9",
+     "#fdf3e3",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ]
+   }
+  },
+  {
+   "id": "minze",
+   "name": "Minze",
+   "page": {
+    "bg1": "#eaf6f1",
+    "bg2": "#d0ebe0",
+    "bg3": "#b5dccb",
+    "ink": "#2f463e",
+    "inkSoft": "#64857a",
+    "accent": "#a8dcc6",
+    "accentDeep": "#3f8a6f",
+    "gold": "#c9a46a",
+    "paper": "#fbfffd",
+    "paperLine": "#d5e9e0",
+    "envelope": "#e2efe8"
+   },
+   "cake": {
+    "bottom": "#f6fcf9",
+    "top": "#a9dcc5",
+    "drip": "#ffffff",
+    "plate": "#fbfefd",
+    "plateRim": "#dbe9e2",
+    "leaf": "#6f9f7f",
+    "sprinkles": [
+     "#f2a7b6",
+     "#58a487",
+     "#ffffff",
+     "#f3d48a"
+    ],
+    "candles": [
+     "#ffffff",
+     "#bfe7d6"
+    ],
+    "flowerA": [
+     "#ee9bae",
+     "#f6c4cf",
+     "#fde6eb"
+    ],
+    "flowerB": [
+     "#fff4d6",
+     "#fffaea",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ]
+   }
+  },
+  {
+   "id": "himmelblau",
+   "name": "Himmelblau",
+   "page": {
+    "bg1": "#edf4fb",
+    "bg2": "#d6e6f5",
+    "bg3": "#bcd5ee",
+    "ink": "#2c3e55",
+    "inkSoft": "#637a96",
+    "accent": "#a9cbef",
+    "accentDeep": "#3f6fa8",
+    "gold": "#c9a46a",
+    "paper": "#fcfdff",
+    "paperLine": "#d9e4f0",
+    "envelope": "#e1e9f3"
+   },
+   "cake": {
+    "bottom": "#f7fbff",
+    "top": "#a8cbef",
+    "drip": "#ffffff",
+    "plate": "#fcfdff",
+    "plateRim": "#dde6f0",
+    "leaf": "#8aa79a",
+    "sprinkles": [
+     "#6f9fd8",
+     "#f6d28a",
+     "#ffffff",
+     "#f4b3c2"
+    ],
+    "candles": [
+     "#ffffff",
+     "#cfe2f6"
+    ],
+    "flowerA": [
+     "#7aa6dc",
+     "#a9c9ee",
+     "#e1ecfa"
+    ],
+    "flowerB": [
+     "#fff1d0",
+     "#fff8e8",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ]
+   }
+  },
+  {
+   "id": "zitrone",
+   "name": "Zitrone",
+   "page": {
+    "bg1": "#fdf9e6",
+    "bg2": "#f7efc0",
+    "bg3": "#efe29b",
+    "ink": "#43401f",
+    "inkSoft": "#807b4f",
+    "accent": "#f5e07a",
+    "accentDeep": "#a88a17",
+    "gold": "#c9a046",
+    "paper": "#fffef7",
+    "paperLine": "#ece5c3",
+    "envelope": "#f3edd2"
+   },
+   "cake": {
+    "bottom": "#fffdf2",
+    "top": "#f8e27e",
+    "drip": "#ffffff",
+    "plate": "#fffef9",
+    "plateRim": "#ece7d0",
+    "leaf": "#8fae6b",
+    "sprinkles": [
+     "#f2c94c",
+     "#9cc66b",
+     "#ffffff",
+     "#f49ab0"
+    ],
+    "candles": [
+     "#fffef5",
+     "#f9eba6"
+    ],
+    "flowerA": [
+     "#f4d03f",
+     "#f9e58c",
+     "#fff5c8"
+    ],
+    "flowerB": [
+     "#ffffff",
+     "#fffbe8",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ]
+   }
+  },
+  {
+   "id": "schokolade",
+   "name": "Schokolade",
+   "page": {
+    "bg1": "#f5ece4",
+    "bg2": "#e6d3c3",
+    "bg3": "#d4bba5",
+    "ink": "#3e2a20",
+    "inkSoft": "#7d6252",
+    "accent": "#c99a7a",
+    "accentDeep": "#7a4a32",
+    "gold": "#c9a46a",
+    "paper": "#fffaf5",
+    "paperLine": "#e6d6c8",
+    "envelope": "#e8d9c9"
+   },
+   "cake": {
+    "bottom": "#6b4231",
+    "top": "#8a5a43",
+    "drip": "#3f2419",
+    "plate": "#fffaf5",
+    "plateRim": "#e4d6c9",
+    "leaf": "#8fa588",
+    "sprinkles": [
+     "#f3d9a4",
+     "#ffffff",
+     "#d97a8a",
+     "#c9a46a"
+    ],
+    "candles": [
+     "#fdf6ec",
+     "#e8c9a9"
+    ],
+    "flowerA": [
+     "#d98c9e",
+     "#efbcc8",
+     "#fae0e6"
+    ],
+    "flowerB": [
+     "#f6e7d3",
+     "#fdf5ea",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ],
+    "sponge": "#7a4b37",
+    "filling": "#f6e7d3",
+    "berry": "#b8304f",
+    "ribbon": "#d98c9e"
+   }
+  },
+  {
+   "id": "erdbeere",
+   "name": "Erdbeere",
+   "page": {
+    "bg1": "#fdeef0",
+    "bg2": "#f7d2d7",
+    "bg3": "#efb3bd",
+    "ink": "#4b2830",
+    "inkSoft": "#8e5d67",
+    "accent": "#f28aa0",
+    "accentDeep": "#c2344f",
+    "gold": "#c9a46a",
+    "paper": "#fffafb",
+    "paperLine": "#f0d2d8",
+    "envelope": "#f6dfe2"
+   },
+   "cake": {
+    "bottom": "#fff6f7",
+    "top": "#f48ca2",
+    "drip": "#ffffff",
+    "plate": "#fffdfd",
+    "plateRim": "#f0dde0",
+    "leaf": "#7fa36b",
+    "sprinkles": [
+     "#e23d5c",
+     "#ffffff",
+     "#f8c2cf",
+     "#7fa36b"
+    ],
+    "candles": [
+     "#ffffff",
+     "#f7b1c0"
+    ],
+    "flowerA": [
+     "#e04b68",
+     "#f28aa0",
+     "#fcd3dc"
+    ],
+    "flowerB": [
+     "#ffffff",
+     "#fff3f5",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ],
+    "berry": "#d7263d"
+   }
+  },
+  {
+   "id": "champagner",
+   "name": "Champagner & Gold",
+   "page": {
+    "bg1": "#f7f3ec",
+    "bg2": "#ebe2d3",
+    "bg3": "#ddd0bb",
+    "ink": "#3b342a",
+    "inkSoft": "#7a705f",
+    "accent": "#e3cfa6",
+    "accentDeep": "#9a7a3f",
+    "gold": "#b8913f",
+    "paper": "#fffdf8",
+    "paperLine": "#e7dcc8",
+    "envelope": "#eee5d4"
+   },
+   "cake": {
+    "bottom": "#fbf7ef",
+    "top": "#efe3c9",
+    "drip": "#d9b56c",
+    "plate": "#fffdf8",
+    "plateRim": "#e8e0d2",
+    "leaf": "#a3ad8f",
+    "sprinkles": [
+     "#d4af5f",
+     "#f0d590",
+     "#ffffff",
+     "#b8913f"
+    ],
+    "candles": [
+     "#fffaf0",
+     "#f0dfb8"
+    ],
+    "flowerA": [
+     "#e6cfa0",
+     "#f3e6c8",
+     "#fdf8ec"
+    ],
+    "flowerB": [
+     "#ffffff",
+     "#fbf7ef",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ]
+   }
+  },
+  {
+   "id": "nachtblau",
+   "name": "Nachtblau & Gold",
+   "page": {
+    "bg1": "#eef0f6",
+    "bg2": "#d7dbe8",
+    "bg3": "#bdc3d8",
+    "ink": "#232a42",
+    "inkSoft": "#5d6584",
+    "accent": "#8f9bc8",
+    "accentDeep": "#2c3a6e",
+    "gold": "#c9a46a",
+    "paper": "#fdfdff",
+    "paperLine": "#dadded",
+    "envelope": "#e2e5f0"
+   },
+   "cake": {
+    "bottom": "#2c3a6e",
+    "top": "#1f2850",
+    "drip": "#e9d39b",
+    "plate": "#fdfdff",
+    "plateRim": "#dcdfeb",
+    "leaf": "#8a9ec0",
+    "sprinkles": [
+     "#f3d48a",
+     "#ffffff",
+     "#9fb3e8",
+     "#e8c76a"
+    ],
+    "candles": [
+     "#fffaf0",
+     "#f3d48a"
+    ],
+    "flowerA": [
+     "#e9d39b",
+     "#f3e4bd",
+     "#fbf4e2"
+    ],
+    "flowerB": [
+     "#ffffff",
+     "#eef1fb",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ],
+    "sponge": "#efe0c0",
+    "filling": "#2c3a6e",
+    "ribbon": "#e9d39b"
+   }
+  },
+  {
+   "id": "koralle",
+   "name": "Koralle & Türkis",
+   "page": {
+    "bg1": "#fdf0ec",
+    "bg2": "#f8d6cc",
+    "bg3": "#f1b9a9",
+    "ink": "#48302a",
+    "inkSoft": "#8a6358",
+    "accent": "#f59e85",
+    "accentDeep": "#c4513a",
+    "gold": "#c9a46a",
+    "paper": "#fffaf8",
+    "paperLine": "#efd7cf",
+    "envelope": "#f4e0d8"
+   },
+   "cake": {
+    "bottom": "#fff6f2",
+    "top": "#f7967b",
+    "drip": "#ffffff",
+    "plate": "#fffdfc",
+    "plateRim": "#efdfd9",
+    "leaf": "#7ea58e",
+    "sprinkles": [
+     "#3fa7a0",
+     "#f7c873",
+     "#ffffff",
+     "#e9666a"
+    ],
+    "candles": [
+     "#ffffff",
+     "#f9b8a6"
+    ],
+    "flowerA": [
+     "#ef7a5f",
+     "#f6a690",
+     "#fde0d7"
+    ],
+    "flowerB": [
+     "#bfe6e0",
+     "#e3f4f1",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ]
+   }
+  },
+  {
+   "id": "pistazie",
+   "name": "Pistazie",
+   "page": {
+    "bg1": "#f1f5e8",
+    "bg2": "#dfe8cc",
+    "bg3": "#c8d8ad",
+    "ink": "#34401f",
+    "inkSoft": "#6d7a55",
+    "accent": "#c1d69a",
+    "accentDeep": "#5f7f2f",
+    "gold": "#c9a46a",
+    "paper": "#fdfef9",
+    "paperLine": "#e2e8d2",
+    "envelope": "#e8edd9"
+   },
+   "cake": {
+    "bottom": "#fbfdf4",
+    "top": "#c6dc9c",
+    "drip": "#fffdf6",
+    "plate": "#fefffb",
+    "plateRim": "#e3e9d6",
+    "leaf": "#7f9e5b",
+    "sprinkles": [
+     "#e5a0b5",
+     "#a3c26a",
+     "#ffffff",
+     "#d4af5f"
+    ],
+    "candles": [
+     "#fffef6",
+     "#dcebbe"
+    ],
+    "flowerA": [
+     "#e99bb3",
+     "#f4c3d2",
+     "#fde8ef"
+    ],
+    "flowerB": [
+     "#fff8e6",
+     "#fffcf3",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ]
+   }
+  },
+  {
+   "id": "beere",
+   "name": "Beere",
+   "page": {
+    "bg1": "#f6eef4",
+    "bg2": "#e9d4e4",
+    "bg3": "#d7b6d0",
+    "ink": "#3f2639",
+    "inkSoft": "#7e5f76",
+    "accent": "#c98ab8",
+    "accentDeep": "#7d2f6a",
+    "gold": "#c9a46a",
+    "paper": "#fffbfd",
+    "paperLine": "#ebd8e5",
+    "envelope": "#eedfe9"
+   },
+   "cake": {
+    "bottom": "#fbf3f9",
+    "top": "#b0568f",
+    "drip": "#fff7fc",
+    "plate": "#fffdfe",
+    "plateRim": "#ecdfe8",
+    "leaf": "#8fa588",
+    "sprinkles": [
+     "#7d2f6a",
+     "#f3c4dd",
+     "#ffffff",
+     "#d4af5f"
+    ],
+    "candles": [
+     "#ffffff",
+     "#e7bdd8"
+    ],
+    "flowerA": [
+     "#9c3b7f",
+     "#cf80b4",
+     "#f3d3e8"
+    ],
+    "flowerB": [
+     "#ffffff",
+     "#fcf1f8",
+     "#ffffff"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ],
+    "berry": "#5b2a6e",
+    "ribbon": "#f3c4dd"
+   }
+  },
+  {
+   "id": "regenbogen",
+   "name": "Regenbogen",
+   "page": {
+    "bg1": "#fbf7f0",
+    "bg2": "#f3e9d9",
+    "bg3": "#e9dbc4",
+    "ink": "#3d3530",
+    "inkSoft": "#7a6f66",
+    "accent": "#f4a7b9",
+    "accentDeep": "#c4517a",
+    "gold": "#c9a46a",
+    "paper": "#fffdf9",
+    "paperLine": "#ebe1d2",
+    "envelope": "#f1e8da"
+   },
+   "cake": {
+    "bottom": "#fffaf3",
+    "top": "#ffffff",
+    "drip": "#f7a8c0",
+    "plate": "#fffdf9",
+    "plateRim": "#ebe3d6",
+    "leaf": "#8fbf8f",
+    "sprinkles": [
+     "#ef5d7c",
+     "#f7b64a",
+     "#5cc3a0",
+     "#5aa2e6",
+     "#a678e0",
+     "#f9e04a"
+    ],
+    "candles": [
+     "#f28b82",
+     "#8ab6f9",
+     "#7fc8a9",
+     "#f7b267",
+     "#b69cf0"
+    ],
+    "flowerA": [
+     "#f28b82",
+     "#f7b5ad",
+     "#fde2de"
+    ],
+    "flowerB": [
+     "#8ab6f9",
+     "#c3dafc",
+     "#eef5ff"
+    ],
+    "band": [
+     "#f9e04a",
+     "#f7b64a",
+     "#ef5d7c"
+    ],
+    "confetti": [
+     "#ef5d7c",
+     "#f7b64a",
+     "#5cc3a0",
+     "#5aa2e6",
+     "#a678e0",
+     "#f9e04a",
+     "#ffffff"
+    ]
+   }
+  },
+  {
+   "id": "schwarzweiss",
+   "name": "Schwarz, Weiss & Gold",
+   "page": {
+    "bg1": "#f4f3f1",
+    "bg2": "#e2e0dc",
+    "bg3": "#cfccc6",
+    "ink": "#262422",
+    "inkSoft": "#6a6661",
+    "accent": "#d8d4cc",
+    "accentDeep": "#2a2826",
+    "gold": "#b8913f",
+    "paper": "#ffffff",
+    "paperLine": "#e4e1dc",
+    "envelope": "#ebe8e3"
+   },
+   "cake": {
+    "bottom": "#fafafa",
+    "top": "#2a2826",
+    "drip": "#d4af5f",
+    "plate": "#ffffff",
+    "plateRim": "#e2dfda",
+    "leaf": "#8d8a84",
+    "sprinkles": [
+     "#d4af5f",
+     "#ffffff",
+     "#2a2826",
+     "#f0d590"
+    ],
+    "candles": [
+     "#ffffff",
+     "#2a2826"
+    ],
+    "flowerA": [
+     "#e9e4da",
+     "#f6f3ee",
+     "#ffffff"
+    ],
+    "flowerB": [
+     "#d4af5f",
+     "#f0d590",
+     "#fbf0cf"
+    ],
+    "band": [
+     "#f0d590",
+     "#d1aa58",
+     "#a98140"
+    ],
+    "sponge": "#f3e3c3",
+    "filling": "#2a2826",
+    "ribbon": "#d4af5f"
+   }
+  }
+ ]
+}
