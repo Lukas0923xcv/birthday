@@ -255,6 +255,19 @@ sie live. Darunter die **Galerie**, standardmässig zugeklappt:
 
 Antippen einer Karte übernimmt die Auswahl oben (gespeichert wird erst mit dem Knopf).
 
+Im selben Formular, zugeklappt:
+
+- **Deko**: einzeln an/aus: Blumen & Blätter auf der Torte, Zuckerstreusel, Goldband & Blattgold,
+  die gepresste Blume auf dem Brief, Konfetti nach der letzten Kerze.
+- **Eigene Farben**: 14 Farbwähler (Hintergrund, Schrift, Akzent, Umschlag, Briefpapier, Torte oben/unten,
+  Guss, Kerzen, Blumen, Blätter, Streusel, Band & Schleife, Teller). Jeder startet bei der Farbe der Palette;
+  nur angehakte überschreiben sie, Schattierungen werden daraus berechnet. Seitenfarben gelten auch bei
+  „Nur die Torte“. „Alle eigenen Farben zurücksetzen“ geht zurück zur reinen Palette.
+
+In `site.env`: `HIDE_DECOR="flowers,confetti"` (Ids: flowers, sprinkles, gold, letterflower, confetti) und
+`CUSTOM_COLORS="top=#1d3557;bg=#fde2e4"` (Ids: siehe `colors` in `site/options.json`). Leer = alles an,
+keine eigenen Farben.
+
 | Tortenformen | Farbpaletten |
 |---|---|
 | Zweistöckig mit Guss, Dreistöckig, Drip Cake, Naked Cake, Sahnetorte, Streusel-Party, Modern & hoch, Tupfen & Streifen, Ombré, Blumenkranz, Mit Schleife | Salbei & Rosé, Rosengarten, Lavendel, Pfirsich, Minze, Himmelblau, Zitrone, Schokolade, Erdbeere, Champagner & Gold, Nachtblau & Gold, Koralle & Türkis, Pistazie, Beere, Regenbogen, Schwarz, Weiss & Gold |

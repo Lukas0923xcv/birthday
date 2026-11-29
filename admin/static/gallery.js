@@ -17,28 +17,50 @@
   const thumbCandles = Math.min(candles, 7);
 
   const scope = () => (form.querySelector('input[name="PALETTE_SCOPE"]:checked') || {}).value || 'page';
-  const bgFor = (pal) => C.palette(scope() === 'page' ? pal : O.defaults.palette).page;
+  const colorRows = [...form.querySelectorAll('.color-row')];
+  const ownCount = document.getElementById('own-count');
+  const resetBtn = document.getElementById('colors-reset');
 
-  function paint(node, pal) {
-    const p = bgFor(pal);
+  // Decoration switched off (unticked boxes) and own colours (ticked rows).
+  function hide() {
+    return new Set((O.decor || []).map((d) => d.id)
+      .filter((id) => { const b = form.querySelector(`input[name="decor_${id}"]`); return b && !b.checked; }));
+  }
+  function own() {
+    const out = {};
+    for (const row of colorRows) {
+      const use = row.querySelector('input[type="checkbox"]');
+      if (use.checked) out[row.dataset.key] = row.querySelector('input[type="color"]').value;
+    }
+    return out;
+  }
+
+  // Card/stage background: the page colours the visitor would see.
+  function bgFor(pal, withOwn) {
+    const o = withOwn ? own() : {};
+    return C.palette(scope() === 'page' ? pal : O.defaults.palette, o).page;
+  }
+
+  function paint(node, pal, withOwn) {
+    const p = bgFor(pal, withOwn);
     node.style.setProperty('--bg', p.bg1);
     node.style.setProperty('--bg2', p.bg2);
   }
 
-  function cake(style, pal, n) {
-    const { svg } = C.draw({ style, palette: pal, candles: n });
+  function cake(style, pal, n, withOwn) {
+    const { svg } = C.draw({ style, palette: pal, candles: n, hide: hide(), colors: withOwn ? own() : undefined });
     svg.setAttribute('aria-hidden', 'true');
     return svg;
   }
 
-  function card(style, pal, label, sub) {
+  function card(style, pal, label, sub, withOwn) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'g-card';
     b.dataset.style = style;
     b.dataset.palette = pal;
-    paint(b, pal);
-    b.appendChild(cake(style, pal, thumbCandles));
+    paint(b, pal, withOwn);
+    b.appendChild(cake(style, pal, thumbCandles, withOwn));
     const t = document.createElement('span');
     t.className = 'g-name';
     t.textContent = label;
@@ -70,7 +92,8 @@
 
   const renderers = {
     styles(grid) {
-      grid.replaceChildren(...O.styles.map((s) => card(s.id, selPal.value, s.name)));
+      // Shown with your own colours: this group answers "which shape?".
+      grid.replaceChildren(...O.styles.map((s) => card(s.id, selPal.value, s.name, null, true)));
     },
     palettes(grid) {
       grid.replaceChildren(...O.palettes.map((p) => {
@@ -138,8 +161,9 @@
   }
 
   function update(rerender) {
-    stage.replaceChildren(cake(selStyle.value, selPal.value, candles));
-    paint(stage, selPal.value);
+    stage.replaceChildren(cake(selStyle.value, selPal.value, candles, true));
+    paint(stage, selPal.value, true);
+    syncColors();
     desc.textContent = C.style(selStyle.value).description || '';
     barText.textContent = `Ausgewählt: ${nameOf(O.styles, selStyle.value)} · ${nameOf(O.palettes, selPal.value)}`;
     if (rerender) {
@@ -168,6 +192,38 @@
     });
     bar.classList.add('show');
   }
+
+  // Colour pickers without a tick follow the palette, so they always start
+  // from the colour you currently see.
+  function syncColors() {
+    let n = 0;
+    for (const row of colorRows) {
+      const use = row.querySelector('input[type="checkbox"]');
+      const pick = row.querySelector('input[type="color"]');
+      if (use.checked) n += 1;
+      else pick.value = C.colorFrom(selPal.value, row.dataset.from) || pick.value;
+      row.classList.toggle('on', use.checked);
+    }
+    if (ownCount) ownCount.textContent = `(${n} angepasst)`;
+    const decorBoxes = [...form.querySelectorAll('input[name^="decor_"][type="checkbox"]')];
+    const decorCount = document.getElementById('decor-count');
+    if (decorCount) decorCount.textContent = `(${decorBoxes.filter((b) => b.checked).length} von ${decorBoxes.length} an)`;
+    if (resetBtn) resetBtn.hidden = n === 0;
+  }
+
+  for (const row of colorRows) {
+    const use = row.querySelector('input[type="checkbox"]');
+    const pick = row.querySelector('input[type="color"]');
+    pick.addEventListener('input', () => { use.checked = true; update(true); });
+    use.addEventListener('change', () => update(true));
+  }
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      colorRows.forEach((row) => { row.querySelector('input[type="checkbox"]').checked = false; });
+      update(true);
+    });
+  }
+  form.querySelectorAll('input[name^="decor_"][type="checkbox"]').forEach((b) => b.addEventListener('change', () => update(true)));
 
   selStyle.addEventListener('change', () => update(true));
   selPal.addEventListener('change', () => update(true));

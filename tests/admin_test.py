@@ -386,6 +386,38 @@ def run(base, state, web, preview):
     idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
     check(env_value(state, "DESIGN") == "default" and 'data-cake="naked"' in idx, "saving the cake switches back to Klassisch")
 
+    print("Decoration / own colours:")
+    _, html = c.dashboard()
+    check(html.count('name="decor_') - 1 == len(opts["decor"]) and html.count('type="color"') == len(opts["colors"]),
+          f"{len(opts['decor'])} decoration switches and {len(opts['colors'])} colour pickers")
+    check('id="own-colors">' in html, "own colours collapsed while none are set")
+    form = {"csrf": csrf, "CAKE_STYLE": "klassisch", "PALETTE": "salbei", "PALETTE_SCOPE": "page", "decor_form": "1",
+            "decor_sprinkles": "1", "decor_gold": "1", "decor_confetti": "1",
+            "use_top": "1", "color_top": "#123ABC", "color_bottom": "#ffffff", "use_bg": "1", "color_bg": "#fae0aa"}
+    c.post("/admin/cake", form)
+    idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
+    check('data-hide="flowers,letterflower"' in idx, "unticked flowers + letter flower hidden on the page")
+    check('data-colors="bg=#fae0aa;top=#123abc"' in idx or 'data-colors="top=#123abc;bg=#fae0aa"' in idx,
+          "only ticked own colours published (lower-cased)")
+    check(env_value(state, "HIDE_DECOR") == "flowers,letterflower" and "top=#123abc" in (env_value(state, "CUSTOM_COLORS") or ""),
+          "saved as HIDE_DECOR / CUSTOM_COLORS")
+    _, html = c.dashboard()
+    check(re.search(r'name="decor_flowers" value="1">', html) is not None and 'name="decor_sprinkles" value="1" checked' in html,
+          "form shows the decoration state")
+    check('id="use_top" checked' in html and 'name="color_top" value="#123abc"' in html, "form shows the own colour, ticked")
+    check(re.search(r'name="color_drip" value="#[0-9a-f]{6}"', html) is not None, "unticked pickers start at the palette colour")
+    before = open(os.path.join(state, "site.env")).read()
+    c.post("/admin/cake", dict(form, color_top="red"))
+    check(open(os.path.join(state, "site.env")).read() == before, "invalid colour rejected")
+    c.post("/admin/cake", dict(form, color_top='#123456";x'))
+    check(open(os.path.join(state, "site.env")).read() == before, "injection attempt in a colour rejected")
+    c.post("/admin/cake", {"csrf": csrf, "CAKE_STYLE": "klassisch", "PALETTE": "salbei", "PALETTE_SCOPE": "page"})
+    check(env_value(state, "HIDE_DECOR") == "" and env_value(state, "CUSTOM_COLORS") == "",
+          "a form without the new fields keeps everything on and no own colours")
+    st, _, _ = c.post("/admin/cake/preview", form)
+    pidx = open(os.path.join(preview, "default", "index.html"), encoding="utf-8").read()
+    check('data-hide="flowers,letterflower"' in pidx and env_value(state, "HIDE_DECOR") == "", "preview of decoration/colours without saving")
+
     print("Link / domain:")
     c.post("/admin/link", {"csrf": csrf})
     check(env_value(state, "SECRET") == secret, "new link needs the confirmation checkbox")

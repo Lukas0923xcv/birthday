@@ -129,7 +129,11 @@ async function finalChecks(page, problems, label) {
         await page.waitForTimeout(1200);
         await page.screenshot({ path: path.join(OUT, 'letter.png') });
         console.log(`       letter.txt paragraphs: ${await page.locator('.letter-body p').count()}`);
-        check(await page.locator('.letter-flower').evaluate((i) => i.complete && i.naturalWidth > 0), 'pressed flower shown');
+        if (await page.evaluate(() => document.documentElement.classList.contains('no-letterflower'))) {
+          check(await page.locator('.letter-flower').isHidden(), 'pressed flower switched off');
+        } else {
+          check(await page.locator('.letter-flower').evaluate((i) => i.complete && i.naturalWidth > 0), 'pressed flower shown');
+        }
         if (await page.locator('.photo img').count()) {
           check(await page.locator('.photo img').evaluate((i) => i.complete && i.naturalWidth > 0), 'photo loads');
         } else {

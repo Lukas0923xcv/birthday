@@ -167,7 +167,8 @@ fieldset.scope legend { font-weight: 600; font-size: .92rem; margin-bottom: 6px;
 fieldset.scope label.check { margin: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 
-.cake-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 24px; align-items: center; }
+.cake-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 24px; align-items: start; }
+.cake-pick .cake-stage { position: sticky; top: 12px; }
 .cake-stage {
   border-radius: 14px;
   background: radial-gradient(120% 90% at 50% 20%, var(--bg, #e8eee4), var(--bg2, #d3dece));
@@ -238,5 +239,41 @@ fieldset.scope label.check { margin: 0; }
 
 @media (max-width: 720px) {
   .cake-pick { grid-template-columns: 1fr; }
+  .cake-pick .cake-stage { position: static; }
   .g-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); padding: 10px; }
+}
+
+/* ---------- Deko + eigene Farben ---------- */
+
+.opt-group { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 12px; background: #fff; }
+.opt-group > summary { cursor: pointer; padding: 10px 12px; font-weight: 600; font-size: .92rem; }
+.opt-group[open] > summary { border-bottom: 1px solid var(--line); }
+.opt-body { padding: 10px 12px 4px; }
+.opt-body label.check { margin: 0 0 8px; }
+
+.color-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 12px; margin-bottom: 8px; }
+.color-row { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
+.color-row label { cursor: pointer; }
+.color-row input[type="color"] {
+  width: 34px;
+  height: 28px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  cursor: pointer;
+  opacity: .55;
+}
+.color-row.on input[type="color"] { opacity: 1; box-shadow: 0 0 0 2px var(--sage-dark); }
+.color-row.on label { font-weight: 600; }
+
+button.link-btn {
+  padding: 0;
+  margin: 0 0 10px;
+  border: 0;
+  background: none;
+  color: var(--rose);
+  font-size: .85rem;
+  text-decoration: underline;
+  border-radius: 0;
 }

@@ -31,20 +31,59 @@
 
   const byId = (list, id) => list.find((x) => x.id === id);
 
-  function palette(id) {
+  // "top=#aabbcc;bg=#112233" -> { top: '#aabbcc', bg: '#112233' } (own colours).
+  function parseColors(str) {
+    const out = {};
+    for (const part of String(str || '').split(';')) {
+      const m = /^([a-z]+)=(#[0-9a-f]{6})$/i.exec(part.trim());
+      if (m) out[m[1]] = m[2].toLowerCase();
+    }
+    return out;
+  }
+  const parseHide = (str) => new Set(String(str || '').split(/[,\s]+/).filter(Boolean));
+
+  // The palette colour a colour picker starts from ("from" in options.json).
+  function colorFrom(pal, path) {
+    const p = byId(OPTIONS.palettes, pal) || OPTIONS.palettes[0];
+    return path.split('.').reduce((o, k) => (o == null ? o : o[k]), p);
+  }
+
+  // Own colours on top of a palette; the shades around them are derived.
+  function customize(c, page, x) {
+    if (x.bg) { page.bg2 = x.bg; page.bg1 = light(x.bg, 0.45); page.bg3 = dark(x.bg, 0.1); }
+    if (x.ink) { page.ink = x.ink; page.inkSoft = light(x.ink, 0.35); }
+    if (x.accent) { page.accentDeep = x.accent; page.accent = light(x.accent, 0.45); }
+    if (x.envelope) page.envelope = x.envelope;
+    if (x.paper) { page.paper = x.paper; page.paperLine = dark(x.paper, 0.1); }
+    for (const k of ['top', 'bottom', 'drip', 'leaf']) if (x[k]) c[k] = x[k];
+    if (x.plate) { c.plate = x.plate; c.plateRim = dark(x.plate, 0.08); }
+    if (x.candles) c.candles = [x.candles, light(x.candles, 0.55)];
+    if (x.flowers) {
+      c.flowerA = [dark(x.flowers, 0.12), x.flowers, light(x.flowers, 0.6)];
+      c.flowerB = [light(x.flowers, 0.35), light(x.flowers, 0.65), '#ffffff'];
+    }
+    if (x.sprinkles) c.sprinkles = [x.sprinkles, light(x.sprinkles, 0.45), dark(x.sprinkles, 0.2), '#ffffff'];
+    if (x.band) { c.band = [light(x.band, 0.35), x.band, dark(x.band, 0.25)]; c.ribbon = x.band; }
+  }
+
+  function palette(id, own) {
     const p = byId(OPTIONS.palettes, id) || byId(OPTIONS.palettes, OPTIONS.defaults.palette) || OPTIONS.palettes[0];
     const c = { ...p.cake };
+    const page = { ...p.page };
+    const x = typeof own === 'string' ? parseColors(own) : (own || {});
+    if (x.accent) c.accentDeep = x.accent;
+    customize(c, page, x);
     c.id = p.id;
     c.name = p.name;
-    c.page = p.page;
+    c.page = page;
     c.shadow = c.shadow || p.page.ink;
     c.sponge = c.sponge || '#f1d9a8';
     c.filling = c.filling || c.drip;
-    c.berry = c.berry || p.page.accentDeep;
-    c.ribbon = c.ribbon || p.page.accentDeep;
-    c.accent = p.page.accent;
-    c.accentDeep = p.page.accentDeep;
-    c.confetti = c.confetti || [c.top, p.page.accent, ...c.sprinkles, '#f0d590', '#ffffff'];
+    c.berry = c.berry || page.accentDeep;
+    c.ribbon = c.ribbon || page.accentDeep;
+    c.accent = page.accent;
+    c.accentDeep = page.accentDeep;
+    c.confetti = (Object.keys(x).length ? null : c.confetti) || [c.top, page.accent, ...c.sprinkles, c.band[0], '#ffffff'];
     return c;
   }
 
@@ -53,8 +92,8 @@
   }
 
   // Page colours as CSS custom properties (see :root in style.css).
-  function applyTheme(root, paletteId) {
-    const p = palette(paletteId).page;
+  function applyTheme(root, paletteId, own) {
+    const p = palette(paletteId, own).page;
     const set = (k, v) => root.style.setProperty(k, v);
     set('--sage-1', p.bg1);
     set('--sage-2', p.bg2);
@@ -188,8 +227,12 @@
     el('ellipse', { cx: f1(CX + t.rx * 0.06), cy: f1(t.y + t.h + ry * 0.25), rx: t.rx, ry: f1(ry), fill: '#4a2f40', opacity: 0.16, filter: P.ref('soft') }, g);
   }
 
+  // Decoration switched off in the admin (flowers, sprinkles, gold); set per draw().
+  let HIDE = new Set();
+
   // A horizontal band around a tier, `offset` above its bottom edge.
   function band(g, t, offset, w, fill) {
+    if (HIDE.has('gold') && String(fill).endsWith('-band)')) return;
     const ry = f1(RY(t.rx));
     const y = t.y + t.h - offset;
     el('path', {
@@ -199,6 +242,7 @@
   }
 
   function sprinkles(g, C, t, n, seed, bottomGap, colors) {
+    if (HIDE.has('sprinkles')) return;
     const r = prng(seed);
     const ry = RY(t.rx);
     const list = colors || C.sprinkles;
@@ -216,6 +260,7 @@
 
   // Sprinkles on the top surface of a tier (inside the ellipse).
   function topSprinkles(g, C, t, n, seed) {
+    if (HIDE.has('sprinkles')) return;
     const r = prng(seed);
     const ry = RY(t.rx);
     for (let i = 0; i < n; i++) {
@@ -276,11 +321,17 @@
   }
 
   function bloom(g, P, C, x, y, r, which, rot) {
+    if (HIDE.has('flowers')) return;
     const p = flower(g, P, x, y, r, which, rot);
     flowerCentre(p, C, x, y, r, which);
   }
 
   function leaf(g, C, x, y, L, ang) {
+    if (HIDE.has('flowers')) return;
+    leafShape(g, C, x, y, L, ang);
+  }
+
+  function leafShape(g, C, x, y, L, ang) {
     const tr = `rotate(${ang} ${x} ${y})`;
     el('path', { d: `M${x},${y} Q${f1(x + L * 0.5)},${f1(y - L * 0.3)} ${x + L},${y} Q${f1(x + L * 0.5)},${f1(y + L * 0.3)} ${x},${y} Z`, fill: C.leaf, transform: tr }, g);
     el('path', { d: `M${x},${y} L${f1(x + L * 0.8)},${y}`, stroke: dark(C.leaf, 0.25), 'stroke-width': 0.7, opacity: 0.7, transform: tr }, g);
@@ -349,6 +400,7 @@
   }
 
   function goldLeaf(g, C, x, y, seed) {
+    if (HIDE.has('gold')) return;
     const r = prng(seed);
     for (let i = 0; i < 9; i++) {
       const px = x + (r() - 0.5) * 34;
@@ -371,7 +423,7 @@
     }
     pts.sort((a, b) => a.y - b.y).forEach((p, i) => {
       const rr = 4 + r() * 1.6;
-      if (i % 3 === 0) leaf(g, C, f1(p.x - 2), f1(p.y + 1), 8, 200 + r() * 60);
+      if (i % 3 === 0) leafShape(g, C, f1(p.x - 2), f1(p.y + 1), 8, 200 + r() * 60);
       el('circle', { cx: f1(p.x), cy: f1(p.y), r: f1(rr), fill: C.berry }, g);
       el('circle', { cx: f1(p.x - rr * 0.35), cy: f1(p.y - rr * 0.35), r: f1(rr * 0.3), fill: '#ffffff', opacity: 0.45 }, g);
     });
@@ -615,9 +667,11 @@
   // ------------------------------------------------------------- public
 
   /* Draw a complete cake into a new <svg>.
-     opts: { style, palette, candles } -> { svg, candles: [{g, x, wickTop}], top, colors } */
+     opts: { style, palette, candles, colors ("top=#..;bg=#.." or object), hide ("flowers,gold" or Set) }
+     -> { svg, candles: [{g, x, wickTop}], top, colors } */
   function draw(opts) {
-    const C = palette(opts.palette);
+    const C = palette(opts.palette, opts.colors);
+    HIDE = opts.hide instanceof Set ? opts.hide : parseHide(opts.hide);
     const S = style(opts.style);
     const n = Math.min(15, Math.max(1, opts.candles || 5));
     const svg = el('svg', { viewBox: VIEWBOX, focusable: 'false' });
@@ -635,9 +689,15 @@
     return { svg, candles: drawn, top: T, colors: C };
   }
 
-  window.BdayCake = { options: OPTIONS, palette, style, applyTheme, draw };
+  window.BdayCake = { options: OPTIONS, palette, style, applyTheme, draw, parseColors, parseHide, colorFrom };
 
-  // On the page: apply the palette before the first paint.
+  // On the page: apply the palette (and own colours) before the first paint.
   const root = document.documentElement;
-  if (root.dataset.palette && root.dataset.scope === 'page') applyTheme(root, root.dataset.palette);
+  // Own page colours (background, text …) apply even with "only the cake":
+  // then on top of the default palette.
+  const own = parseColors(root.dataset.colors);
+  const ownPage = (OPTIONS.colors || []).some((c) => c.page && own[c.id]);
+  if (root.dataset.palette && root.dataset.scope === 'page') applyTheme(root, root.dataset.palette, own);
+  else if (root.dataset.palette && ownPage) applyTheme(root, OPTIONS.defaults.palette, own);
+  for (const h of parseHide(root.dataset.hide)) root.classList.add(`no-${h}`);
 })();
