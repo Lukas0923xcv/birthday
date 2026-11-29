@@ -115,8 +115,10 @@ Alle Werte sind HTML-escaped, du musst nichts selbst escapen.
 | `__CAKE_STYLE__` | gewählte Tortenform, z. B. `drip` (Admin → *Torte & Farben*) | z. B. `<html data-cake="__CAKE_STYLE__">` |
 | `__PALETTE__` | gewählte Farbpalette, z. B. `lavendel` | z. B. `<html data-palette="__PALETTE__">` |
 | `__PALETTE_SCOPE__` | `page` (ganze Seite) oder `cake` (nur Torte) | z. B. `<html data-scope="__PALETTE_SCOPE__">` |
+| `__HIDE_DECOR__` | ausgeschaltete Deko, z. B. `flowers,confetti` (sonst leer) | z. B. `<html data-hide="__HIDE_DECOR__">` |
+| `__CUSTOM_COLORS__` | eigene Farben, z. B. `top=#1d3557;bg=#fde2e4` (sonst leer) | z. B. `<html data-colors="__CUSTOM_COLORS__">` |
 
-Die letzten drei kommen aus dem Bereich *Torte & Farben* der Admin-Konsole. Eigene Designs
+Die letzten fünf kommen aus dem Bereich *Torte & Farben* der Admin-Konsole. Eigene Designs
 dürfen sie ignorieren oder für eigene Varianten nutzen.
 
 ### Optionen: options.json

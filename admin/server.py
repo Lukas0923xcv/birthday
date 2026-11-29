@@ -461,6 +461,32 @@ def cake_choice(cfg):
             cfg.get("PALETTE_SCOPE") or d.get("scope", "page"))
 
 
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def parse_colors(text):
+    out = {}
+    for part in (text or "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if re.fullmatch(r"[a-z]+", k) and HEX_RE.match(v):
+            out[k] = v.lower()
+    return out
+
+
+def color_from(palette_id, path):
+    """Palette colour a colour picker starts from (options.json "from")."""
+    pals = cake_options().get("palettes", [])
+    node = next((p for p in pals if p.get("id") == palette_id), pals[0] if pals else {})
+    for k in path.split("."):
+        if isinstance(node, list) and k.isdigit() and int(k) < len(node):
+            node = node[int(k)]
+        elif isinstance(node, dict):
+            node = node.get(k)
+        else:
+            return "#ffffff"
+    return node if isinstance(node, str) and HEX_RE.match(node) else "#ffffff"
+
+
 def builtin_ids():
     """"default" (site/) plus the designs shipped in designs/<id>/."""
     ids = ["default"]
@@ -905,6 +931,19 @@ def cake_section(csrf, cfg, active):
     scope_html = "".join(
         f'<label class="check"><input type="radio" name="PALETTE_SCOPE" value="{e(sc["id"])}"'
         f'{" checked" if sc["id"] == cur_scope else ""}> {e(sc["name"])}</label>' for sc in scopes)
+    hidden = set(filter(None, (cfg.get("HIDE_DECOR") or "").split(",")))
+    own = parse_colors(cfg.get("CUSTOM_COLORS"))
+    decor = o.get("decor", [])
+    decor_html = "".join(
+        f'<label class="check"><input type="checkbox" name="decor_{e(d["id"])}" value="1"'
+        f'{"" if d["id"] in hidden else " checked"}> {e(d["name"])}</label>' for d in decor)
+    colors_html = "".join(
+        f'<div class="color-row" data-key="{e(c["id"])}" data-from="{e(c["from"])}">'
+        f'<input type="checkbox" name="use_{e(c["id"])}" value="1" id="use_{e(c["id"])}"{" checked" if c["id"] in own else ""}>'
+        f'<input type="color" name="color_{e(c["id"])}" value="{e(own.get(c["id"]) or color_from(cur_pal, c["from"]))}"'
+        f' aria-label="{e(c["name"])}">'
+        f'<label for="use_{e(c["id"])}">{e(c["name"])}</label></div>'
+        for c in o.get("colors", []))
     note = ""
     if active != "default":
         note = ('<label class="check"><input type="checkbox" name="activate_default" value="1" checked> '
@@ -926,6 +965,19 @@ def cake_section(csrf, cfg, active):
         <select name="PALETTE" id="sel-palette">{options(palettes, cur_pal)}</select>
       </label>
       <fieldset class="scope"><legend>Farben gelten für</legend>{scope_html}</fieldset>
+      <details class="opt-group"{' open' if hidden else ''}>
+        <summary>Deko <span class="muted" id="decor-count">({len(decor) - len(hidden)} von {len(decor)} an)</span></summary>
+        <div class="opt-body"><input type="hidden" name="decor_form" value="1">{decor_html}</div>
+      </details>
+      <details class="opt-group" id="own-colors"{' open' if own else ''}>
+        <summary>Eigene Farben <span class="muted" id="own-count">({len(own)} angepasst)</span></summary>
+        <div class="opt-body">
+          <p class="muted small">Häkchen setzen und Farbe wählen. Ohne Häkchen gilt die Farbe der Palette.
+          Seitenfarben (Hintergrund, Schrift …) gelten auch bei „Nur die Torte“.</p>
+          <div class="color-grid">{colors_html}</div>
+          <button type="button" class="link-btn" id="colors-reset" hidden>Alle eigenen Farben zurücksetzen</button>
+        </div>
+      </details>
       {note}
       <div class="row">
         <button class="primary">Speichern &amp; veröffentlichen</button>
@@ -1578,6 +1630,18 @@ class Handler(BaseHTTPRequestHandler):
         ok = (any(x.get("id") == vals["CAKE_STYLE"] for x in o.get("styles", []))
               and any(x.get("id") == vals["PALETTE"] for x in o.get("palettes", []))
               and any(x.get("id") == vals["PALETTE_SCOPE"] for x in o.get("scopes", [])))
+        # Deko: a checkbox per decoration, unticked = hidden.
+        vals["HIDE_DECOR"] = ",".join(d["id"] for d in o.get("decor", [])
+                                      if form.get("decor_form") == "1" and form.get(f"decor_{d['id']}") != "1")
+        # Own colours: only the ticked ones, each a #rrggbb.
+        own = []
+        for c in o.get("colors", []):
+            if form.get(f"use_{c['id']}") == "1":
+                v = form.get(f"color_{c['id']}").strip().lower()
+                if not HEX_RE.match(v):
+                    ok = False
+                own.append(f"{c['id']}={v}")
+        vals["CUSTOM_COLORS"] = ";".join(own)
         return vals if ok else None
 
     def post_cake(self, sess, form):

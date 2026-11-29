@@ -570,6 +570,9 @@ body::before {
 
 /* ---------- Letter extras ---------- */
 
+/* Switched off in the admin console (Torte & Farben -> Deko). */
+.no-letterflower .letter-flower { display: none; }
+
 .letter-flower {
   display: block;
   width: 3.4rem;

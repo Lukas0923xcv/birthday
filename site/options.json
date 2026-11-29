@@ -908,5 +908,104 @@
     "ribbon": "#d4af5f"
    }
   }
+ ],
+ "decor": [
+  {
+   "id": "flowers",
+   "name": "Blumen & Blätter auf der Torte"
+  },
+  {
+   "id": "sprinkles",
+   "name": "Zuckerstreusel"
+  },
+  {
+   "id": "gold",
+   "name": "Goldband & Blattgold"
+  },
+  {
+   "id": "letterflower",
+   "name": "Gepresste Blume auf dem Brief"
+  },
+  {
+   "id": "confetti",
+   "name": "Konfetti nach der letzten Kerze"
+  }
+ ],
+ "colors": [
+  {
+   "id": "bg",
+   "name": "Hintergrund",
+   "from": "page.bg2",
+   "page": true
+  },
+  {
+   "id": "ink",
+   "name": "Schrift",
+   "from": "page.ink",
+   "page": true
+  },
+  {
+   "id": "accent",
+   "name": "Akzent (Siegel, Linien)",
+   "from": "page.accentDeep",
+   "page": true
+  },
+  {
+   "id": "envelope",
+   "name": "Umschlag",
+   "from": "page.envelope",
+   "page": true
+  },
+  {
+   "id": "paper",
+   "name": "Briefpapier",
+   "from": "page.paper",
+   "page": true
+  },
+  {
+   "id": "top",
+   "name": "Torte oben",
+   "from": "cake.top"
+  },
+  {
+   "id": "bottom",
+   "name": "Torte unten",
+   "from": "cake.bottom"
+  },
+  {
+   "id": "drip",
+   "name": "Guss & Glasur",
+   "from": "cake.drip"
+  },
+  {
+   "id": "candles",
+   "name": "Kerzen",
+   "from": "cake.candles.0"
+  },
+  {
+   "id": "flowers",
+   "name": "Blumen",
+   "from": "cake.flowerA.1"
+  },
+  {
+   "id": "leaf",
+   "name": "Blätter",
+   "from": "cake.leaf"
+  },
+  {
+   "id": "sprinkles",
+   "name": "Streusel",
+   "from": "cake.sprinkles.0"
+  },
+  {
+   "id": "band",
+   "name": "Band & Schleife",
+   "from": "cake.band.1"
+  },
+  {
+   "id": "plate",
+   "name": "Teller",
+   "from": "cake.plate"
+  }
  ]
 }

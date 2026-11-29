@@ -41,7 +41,7 @@ has_systemd() { [[ -d /run/systemd/system ]]; }
 load_config() {
   [[ -f "$SITE_ENV" ]] || die "Config not found: $SITE_ENV (copy site.env.example to site.env and edit it)."
   HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS="" SECRET="" PHOTO_CAPTION="" NPM_IP="" DESIGN=""
-  CAKE_STYLE="" PALETTE="" PALETTE_SCOPE=""
+  CAKE_STYLE="" PALETTE="" PALETTE_SCOPE="" HIDE_DECOR="" CUSTOM_COLORS=""
   local line key val n=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
@@ -56,7 +56,7 @@ load_config() {
       val="${val:1:${#val}-2}"
     fi
     case "$key" in
-      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN|CAKE_STYLE|PALETTE|PALETTE_SCOPE) printf -v "$key" '%s' "$val" ;;
+      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN|CAKE_STYLE|PALETTE|PALETTE_SCOPE|HIDE_DECOR|CUSTOM_COLORS) printf -v "$key" '%s' "$val" ;;
       *) warn "$SITE_ENV:$n: unknown key $key (ignored)" ;;
     esac
   done < "$SITE_ENV"
@@ -86,6 +86,10 @@ load_config() {
   [[ "$CAKE_STYLE" =~ ^[a-z0-9-]{1,40}$ ]] || die "CAKE_STYLE must be an id like 'klassisch' (got '$CAKE_STYLE')"
   [[ "$PALETTE" =~ ^[a-z0-9-]{1,40}$ ]] || die "PALETTE must be an id like 'salbei' (got '$PALETTE')"
   [[ "$PALETTE_SCOPE" == "page" || "$PALETTE_SCOPE" == "cake" ]] || die "PALETTE_SCOPE must be 'page' or 'cake' (got '$PALETTE_SCOPE')"
+  # Decoration switched off, e.g. "flowers,confetti"; own colours, e.g. "top=#aabbcc;bg=#112233".
+  [[ "$HIDE_DECOR" =~ ^([a-z]+(,[a-z]+)*)?$ ]] || die "HIDE_DECOR must look like 'flowers,confetti' (got '$HIDE_DECOR')"
+  [[ "$CUSTOM_COLORS" =~ ^([a-z]+=#[0-9a-fA-F]{6}(;[a-z]+=#[0-9a-fA-F]{6})*)?$ ]] \
+    || die "CUSTOM_COLORS must look like 'top=#aabbcc;bg=#112233' (got '$CUSTOM_COLORS')"
 }
 
 # Pick the design folder to build: BIRTHDAY_DESIGN_DIR (for testing a design
@@ -135,7 +139,7 @@ sub esc {
   return $s;
 }
 BEGIN {
-  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION PS SECRET PHOTO_CAPTION CAKE_STYLE PALETTE PALETTE_SCOPE);
+  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION PS SECRET PHOTO_CAPTION CAKE_STYLE PALETTE PALETTE_SCOPE HIDE_DECOR CUSTOM_COLORS);
   $v{MESSAGE} =~ s/\\n/<br>/g;   # a literal \n in site.env becomes a line break
   $v{PS} =~ s/\\n/<br>/g;
   $v{PS_HIDDEN} = length($v{PS}) ? '' : ' hidden';
@@ -161,7 +165,7 @@ BEGIN {
   my @paras = grep { length } map { my $p = $_; $p =~ s/^\s+|\s+$//g; $p } split /\n[ \t]*\n/, $l;
   $v{LETTER} = join "\n        ", map { my $p = esc($_); $p =~ s/\n/<br>/g; "<p>$p</p>" } @paras;
 }
-s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|PHOTO)__/$v{$1}/g;
+s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|HIDE_DECOR|CUSTOM_COLORS|PHOTO)__/$v{$1}/g;
 PERL
 
 # build_site OUT_DIR  -> writes the finished site into OUT_DIR, sets VERSION.
@@ -216,7 +220,7 @@ build_site() {
   local hash
   hash="$(
     { (cd "$SITE_SRC" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r cat)
-      printf '%s\0' "$DESIGN" "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN" "$PS" "$CAKE_STYLE" "$PALETTE" "$PALETTE_SCOPE"
+      printf '%s\0' "$DESIGN" "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN" "$PS" "$CAKE_STYLE" "$PALETTE" "$PALETTE_SCOPE" "$HIDE_DECOR" "$CUSTOM_COLORS"
       if [[ -f "$LETTER_FILE" ]]; then cat "$LETTER_FILE"; fi
       if [[ -n "$sig_src" ]]; then cat "$sig_src"; fi
       if [[ -n "$photo_src" ]]; then cat "$photo_src"; fi
@@ -248,9 +252,10 @@ build_site() {
   B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" B_LETTER="$letter" B_PS="$PS" B_SIGNATURE_FILE="$sig_name" \
   B_SECRET="$SECRET" B_PHOTO_CAPTION="$PHOTO_CAPTION" B_PHOTO_SIZE="$photo_size" \
   B_CAKE_STYLE="$CAKE_STYLE" B_PALETTE="$PALETTE" B_PALETTE_SCOPE="$PALETTE_SCOPE" \
+  B_HIDE_DECOR="$HIDE_DECOR" B_CUSTOM_COLORS="$CUSTOM_COLORS" \
     perl -pe "$SUBST_PERL" "$SITE_SRC/index.html" > "$out/index.html"
 
-  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|PHOTO)__' "$out/index.html"; then
+  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|HIDE_DECOR|CUSTOM_COLORS|PHOTO)__' "$out/index.html"; then
     die "Placeholder left in index.html after substitution."
   fi
 

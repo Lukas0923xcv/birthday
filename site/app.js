@@ -19,7 +19,9 @@
   const ROOT = document.documentElement;
   const CAKE_STYLE = ROOT.dataset.cake;
   const PALETTE = ROOT.dataset.palette;
-  const CONFETTI_COLORS = CAKE.palette(PALETTE).confetti;
+  const OWN_COLORS = ROOT.dataset.colors || '';
+  const HIDE = CAKE.parseHide(ROOT.dataset.hide);
+  const CONFETTI_COLORS = CAKE.palette(PALETTE, OWN_COLORS).confetti;
   const CONFETTI_MS = 3000;
   const CONFETTI_AFTER_LAST_MS = 350; // pause after the last flame, then confetti starts
   const ENVELOPE_AFTER_CONFETTI_MS = 600; // envelope arrives this long after the confetti starts
@@ -71,7 +73,7 @@
   // ---------------------------------------------------------------- drawing
 
   function buildCake() {
-    const { svg, candles: drawn, top: TOP } = CAKE.draw({ style: CAKE_STYLE, palette: PALETTE, candles: CANDLES });
+    const { svg, candles: drawn, top: TOP } = CAKE.draw({ style: CAKE_STYLE, palette: PALETTE, candles: CANDLES, colors: OWN_COLORS, hide: HIDE });
     svg.setAttribute('role', 'group');
     svg.setAttribute('aria-label', `Geburtstagstorte mit ${CANDLES} Kerze${CANDLES === 1 ? '' : 'n'}`);
     const layout = drawn;
@@ -373,6 +375,7 @@
   // ---------------------------------------------------------------- confetti
 
   function runConfetti(done) {
+    if (HIDE.has('confetti')) { done(); return; }
     const ctx = canvas.getContext('2d');
     if (!ctx) { done(); return; }
     canvas.hidden = false;
