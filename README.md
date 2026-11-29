@@ -25,7 +25,9 @@ Nginx Proxy Manager.
   `site.env` (auf dem Server unter `/var/lib/birthday/`). Die Skripte setzen sie beim Bauen ein.
 - **Admin-Konsole** unter `https://DOMAIN/admin/` (Passwort, beim ersten Besuch festgelegt):
   alle Texte, Kerzen, Brief, P.S., Foto, Unterschrift, Domain und geheimen Link ändern,
-  und **neue Designs als Zip hochladen** und umschalten. Aufbau der Zips: [DESIGNS.md](DESIGNS.md).
+  zwischen **drei eingebauten Designs** wählen (Klassisch, Sternenhimmel, Luftballons),
+  jedes Design vorher in einer **Vorschau** mit deinen echten Texten ansehen und **eigene
+  Designs als Zip hochladen**. Aufbau der Zips: [DESIGNS.md](DESIGNS.md).
 
 > **Privat oder öffentlich?** Im Repo sind keine Secrets und kein persönlicher
 > Text. Öffentlich geht also, aber dann kann sie die Überraschung vorher hier
@@ -35,6 +37,7 @@ Nginx Proxy Manager.
 
 ```
 site/                 eingebautes Design „Klassisch“: index.html (mit Platzhaltern), style.css, app.js, design.json, fonts/ …
+designs/              weitere eingebaute Designs: sternenhimmel/, luftballons/
 admin/                Admin-Konsole (server.py, nur Python-Standardbibliothek; static/admin.css)
 DESIGNS.md            Anleitung: wie ein Design-Zip aufgebaut sein muss
 licenses/             Lizenzen der Schriften (OFL 1.1)
@@ -67,6 +70,7 @@ Admin-Konsole auf `127.0.0.1:8081` weiter (läuft als eigener Benutzer `birthday
 | `/var/lib/birthday/designs/<id>/` | hochgeladene Designs |
 | `/var/lib/birthday/admin/` | Passwort-Hash, Setup-Code |
 | `/var/www/birthday/<SECRET>/` | die fertig gebaute Seite |
+| `/var/www/birthday-preview/<id>/` | Design-Vorschauen (nur angemeldet unter `/admin/preview/` erreichbar, nach 24 h gelöscht) |
 
 Beim ersten `install.sh` werden `site.env`, `letter.txt`, `photo.*` und `signature.*` aus
 `/opt/birthday` automatisch nach `/var/lib/birthday` verschoben.
@@ -228,7 +232,20 @@ neuer geheimer Link, Designs hochladen/aktivieren/herunterladen/löschen, Passwo
 Änderung wird sofort gebaut und veröffentlicht. Schlägt der Bau fehl, bleibt alles beim Alten
 und die Fehlermeldung wird angezeigt.
 
-**Designs:** Wie ein Zip aufgebaut sein muss, steht in [DESIGNS.md](DESIGNS.md) (auch in der
+**Designs:** Drei sind eingebaut:
+
+| Design | Ablauf |
+|---|---|
+| **Klassisch** (`default`) | Salbeigrün/Creme/Gold: Kerzen auf der Torte auspusten, Umschlag, Brief, Wunschkerze |
+| **Sternenhimmel** (`sternenhimmel`) | Nachthimmel mit Mond: pro Kerze ein Wunschstern, der als Sternschnuppe davonfliegt, dann eine goldgerahmte Karte |
+| **Luftballons** (`luftballons`) | Pastellbunt: pro Kerze ein Ballon zum Platzen, Konfetti, dann die Karte |
+
+Alle nutzen dieselben Einstellungen (Namen, Kerzenzahl, Nachricht, Brief, Foto, Unterschrift, P.S.),
+du kannst also jederzeit wechseln. **Vorschau** baut ein Design mit deinen aktuellen Inhalten und
+öffnet es in einem neuen Tab unter `/admin/preview/<id>/`. Das sieht nur, wer in der Konsole angemeldet
+ist (nginx fragt die Konsole), und der geheime Link bleibt unverändert. **Aktivieren** schaltet es live.
+
+Wie ein eigenes Design-Zip aufgebaut sein muss, steht in [DESIGNS.md](DESIGNS.md) (auch in der
 Konsole verlinkt). Am schnellsten: das Design „Klassisch“ herunterladen, als Vorlage ändern,
 wieder hochladen. Hochgeladene Designs werden geprüft und testweise gebaut, bevor sie live gehen.
 

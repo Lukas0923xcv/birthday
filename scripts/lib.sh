@@ -7,6 +7,8 @@ set -Eeuo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Built-in design ("default"). Uploaded designs live in $CONFIG_DIR/designs/<id>/.
 DEFAULT_DESIGN_DIR="$REPO_DIR/site"
+# More built-in designs ship in designs/<id>/ (read-only, part of the repo).
+BUILTIN_DESIGNS_DIR="$REPO_DIR/designs"
 # On an installed server the config (site.env, letter.txt, photo, signature,
 # designs, admin password) lives in STATE_DIR, owned by the service user, so the
 # admin console can change it. Without STATE_DIR (local preview) the repo is used.
@@ -83,6 +85,8 @@ resolve_design() {
     SITE_SRC="$(cd "$BIRTHDAY_DESIGN_DIR" && pwd -P)" || die "BIRTHDAY_DESIGN_DIR not found: $BIRTHDAY_DESIGN_DIR"
   elif [[ "$DESIGN" == "default" ]]; then
     SITE_SRC="$DEFAULT_DESIGN_DIR"
+  elif [[ -f "$BUILTIN_DESIGNS_DIR/$DESIGN/index.html" ]]; then
+    SITE_SRC="$BUILTIN_DESIGNS_DIR/$DESIGN"
   else
     SITE_SRC="$CONFIG_DIR/designs/$DESIGN"
     [[ -d "$SITE_SRC" ]] || die "Design '$DESIGN' not found in $CONFIG_DIR/designs/ (set DESIGN=\"default\" in $SITE_ENV)"
@@ -389,6 +393,16 @@ migrate_config_to_state() {
   SITE_ENV="$STATE_DIR/site.env"
   CONFIG_DIR="$STATE_DIR"
   LETTER_FILE="$STATE_DIR/letter.txt"
+}
+
+# Admin-only design previews (nginx serves them under /admin/preview/ after
+# checking the admin session). Built by the admin console, never public.
+PREVIEW_ROOT="${PREVIEW_ROOT:-/var/www/birthday-preview}"
+
+ensure_preview_root() {
+  mkdir -p "$PREVIEW_ROOT"
+  chmod 755 "$PREVIEW_ROOT"
+  if id "$SERVICE_USER" >/dev/null 2>&1; then chown "$SERVICE_USER:$SERVICE_USER" "$PREVIEW_ROOT"; fi
 }
 
 fix_state_perms() {

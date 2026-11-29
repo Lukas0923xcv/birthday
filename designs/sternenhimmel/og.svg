@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="0%" r="110%"><stop offset="0" stop-color="#1c2550"/><stop offset=".6" stop-color="#0f1630"/><stop offset="1" stop-color="#080c1d"/></radialGradient>
+    <radialGradient id="glow"><stop offset=".4" stop-color="#fff4d2" stop-opacity=".35"/><stop offset="1" stop-color="#fff4d2" stop-opacity="0"/></radialGradient>
+    <mask id="cut"><rect width="1200" height="630" fill="#fff"/><circle cx="985" cy="140" r="62" fill="#000"/></mask>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <g fill="#fff">
+    <circle cx="90" cy="80" r="2"/><circle cx="210" cy="190" r="1.5"/><circle cx="330" cy="60" r="2.4"/><circle cx="470" cy="140" r="1.4"/><circle cx="610" cy="70" r="2"/><circle cx="760" cy="210" r="1.6"/><circle cx="1100" cy="300" r="2"/><circle cx="1040" cy="520" r="1.5"/><circle cx="140" cy="430" r="1.8"/><circle cx="60" cy="560" r="1.4"/><circle cx="880" cy="480" r="2.2"/><circle cx="360" cy="560" r="1.6"/><circle cx="700" cy="580" r="1.4"/>
+  </g>
+  <circle cx="950" cy="160" r="120" fill="url(#glow)"/>
+  <circle cx="950" cy="160" r="66" fill="#fbecc0" mask="url(#cut)"/>
+  <g fill="#f3d48a">
+    <path transform="translate(250 330) scale(3.2)" d="M12 1.5l2.6 7.2 7.6.3-6 4.7 2.1 7.3L12 16.8 5.7 21l2.1-7.3-6-4.7 7.6-.3z"/>
+    <path transform="translate(450 250) scale(2.2)" d="M12 1.5l2.6 7.2 7.6.3-6 4.7 2.1 7.3L12 16.8 5.7 21l2.1-7.3-6-4.7 7.6-.3z"/>
+    <path transform="translate(620 360) scale(2.8)" d="M12 1.5l2.6 7.2 7.6.3-6 4.7 2.1 7.3L12 16.8 5.7 21l2.1-7.3-6-4.7 7.6-.3z"/>
+    <path transform="translate(800 290) scale(2)" d="M12 1.5l2.6 7.2 7.6.3-6 4.7 2.1 7.3L12 16.8 5.7 21l2.1-7.3-6-4.7 7.6-.3z"/>
+  </g>
+  <g stroke="#f3d48a" stroke-opacity=".35" stroke-width="2" stroke-dasharray="6 10">
+    <line x1="288" y1="368" x2="476" y2="276"/><line x1="476" y1="276" x2="654" y2="394"/><line x1="654" y1="394" x2="824" y2="314"/>
+  </g>
+  <text x="600" y="540" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-size="58" fill="#fffaf0">Ein Stern für dich</text>
+</svg>

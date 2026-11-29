@@ -88,6 +88,37 @@ server {
         add_header X-Robots-Tag "noindex, nofollow" always;
     }
 
+    # Design previews from the admin console: static files, but only for a
+    # logged-in admin (auth_request asks the console). Same CSP as the page,
+    # so a preview behaves exactly like the live site.
+    location ^~ /admin/preview/ {
+        auth_request /admin/_auth;
+        error_page 401 403 = @admin_login;
+        alias /var/www/birthday-preview/;
+        index index.html;
+        expires off;
+
+        add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Permissions-Policy "microphone=(), camera=(), geolocation=(), payment=(), usb=()" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+    location = /admin/_auth {
+        internal;
+        proxy_pass http://127.0.0.1:8081/admin/_auth;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+    location @admin_login {
+        return 303 /admin/;
+    }
+
     # The page only lives under /<SECRET>/ (see site.env). The bare domain
     # and anything else unknown gives a plain 404.
     location = / {

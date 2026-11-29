@@ -18,7 +18,7 @@ log "Stopping and removing the admin console"
 remove_admin_service
 
 log "Removing site and nginx configs"
-rm -rf "$WEB_ROOT" "${WEB_ROOT}.new" "${WEB_ROOT}.old"
+rm -rf "$WEB_ROOT" "${WEB_ROOT}.new" "${WEB_ROOT}.old" "$PREVIEW_ROOT"
 rm -f /etc/nginx/sites-enabled/birthday /etc/nginx/sites-available/birthday /etc/nginx/conf.d/birthday-http.conf
 
 log "Removing firewall rule"
