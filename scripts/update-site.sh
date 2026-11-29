@@ -7,4 +7,5 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 require_root
 deploy_site
+fix_state_perms
 check_title

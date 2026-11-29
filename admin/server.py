@@ -1,0 +1,1436 @@
+#!/usr/bin/env python3
+"""Admin console for the birthday page.
+
+A small, dependency-free (Python standard library only) web app that runs as
+the unprivileged service user behind nginx (location /admin/ -> 127.0.0.1:8081).
+It edits the config in STATE_DIR (site.env, letter.txt, photo, signature,
+designs) and republishes the static site with scripts/publish.sh.
+
+Security model
+  * The password is set on the first visit. That first step also needs the
+    one-time setup code that install.sh prints in the container console, so
+    nobody who merely finds /admin/ first can claim the console.
+  * Passwords are stored as scrypt hashes; sessions are random tokens in
+    memory (a restart logs everyone out), cookie HttpOnly + SameSite=Strict +
+    Secure, path /admin/. Every POST needs the session's CSRF token.
+  * Failed logins are rate limited per client IP and globally.
+  * Uploaded designs are unpacked with strict checks (no paths outside the
+    design folder, no symlinks, allowed file types and size limits only).
+"""
+
+import base64
+import email.parser
+import email.policy
+import hashlib
+import hmac
+import html
+import io
+import json
+import os
+import re
+import secrets
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unicodedata
+import urllib.parse
+import zipfile
+from datetime import datetime, timezone
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# ---------------------------------------------------------------------------
+# Paths and settings
+# ---------------------------------------------------------------------------
+
+REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STATIC_DIR = os.path.join(REPO_DIR, "admin", "static")
+DEFAULT_DESIGN_DIR = os.path.join(REPO_DIR, "site")
+DESIGNS_GUIDE = os.path.join(REPO_DIR, "DESIGNS.md")
+
+STATE_DIR = os.environ.get("STATE_DIR", "/var/lib/birthday")
+WEB_ROOT = os.environ.get("WEB_ROOT", "/var/www/birthday")
+SITE_ENV = os.path.join(STATE_DIR, "site.env")
+LETTER_FILE = os.path.join(STATE_DIR, "letter.txt")
+DESIGNS_DIR = os.path.join(STATE_DIR, "designs")
+ADMIN_DIR = os.path.join(STATE_DIR, "admin")
+AUTH_FILE = os.path.join(ADMIN_DIR, "auth.json")
+SETUP_CODE_FILE = os.path.join(ADMIN_DIR, "setup-code")
+
+LISTEN = os.environ.get("BIRTHDAY_ADMIN_LISTEN", "127.0.0.1:8081")
+# Only for local tests over plain http: BIRTHDAY_ADMIN_INSECURE_COOKIE=1.
+COOKIE_SECURE = os.environ.get("BIRTHDAY_ADMIN_INSECURE_COOKIE", "0") != "1"
+COOKIE_NAME = "bday_admin"
+
+MAX_BODY = 30 * 1024 * 1024
+MAX_PHOTO = 20 * 1024 * 1024
+MAX_SIGNATURE = 3 * 1000 * 1000
+MAX_ZIP = 25 * 1024 * 1024
+MAX_ZIP_FILES = 400
+MAX_ZIP_TOTAL = 60 * 1024 * 1024
+MAX_ZIP_MEMBER = 20 * 1024 * 1024
+
+SESSION_IDLE = 2 * 3600
+SESSION_MAX = 12 * 3600
+MAX_SESSIONS = 20
+FAIL_WINDOW = 15 * 60
+FAIL_PER_IP = 5
+FAIL_GLOBAL = 30
+PASSWORD_MIN = 10
+
+SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 14, 8, 1
+
+DESIGN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+DOMAIN_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
+SECRET_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+ENV_LINE_RE = re.compile(r"^\s*([A-Z_]+)\s*=(.*)$")
+ZIP_PART_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+ALLOWED_DESIGN_EXT = {
+    "html", "css", "js", "mjs", "json", "svg", "png", "jpg", "jpeg", "gif", "webp", "avif",
+    "ico", "woff", "woff2", "ttf", "otf", "mp3", "ogg", "m4a", "wav", "mp4", "webm", "txt", "md",
+}
+IGNORED_ZIP_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
+
+IMAGE_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+
+STATE_LOCK = threading.Lock()        # serialises every change + publish
+HASH_SLOTS = threading.BoundedSemaphore(2)  # scrypt needs ~16 MB each
+
+
+def log(msg):
+    print(msg, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------------------
+# site.env (same format and rules as scripts/lib.sh load_config)
+# ---------------------------------------------------------------------------
+
+def read_text(path, default=""):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return default
+
+
+def write_atomic(path, data, mode=0o640):
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    d = os.path.dirname(path)
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def parse_env(text):
+    values = {}
+    for line in text.splitlines():
+        line = line.rstrip("\r")
+        if re.match(r"^\s*(#|$)", line):
+            continue
+        m = ENV_LINE_RE.match(line)
+        if not m:
+            continue
+        val = m.group(2).strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
+            val = val[1:-1]
+        values[m.group(1)] = val
+    return values
+
+
+def update_env(text, changes):
+    """Replace KEY=... lines in place (keeps comments/order), append new keys."""
+    lines = text.splitlines()
+    for key, val in changes.items():
+        new_line = f'{key}="{val}"'
+        idx = None
+        for i, line in enumerate(lines):
+            m = ENV_LINE_RE.match(line)
+            if m and m.group(1) == key:
+                idx = i
+        if idx is None:
+            lines.append(new_line)
+        else:
+            lines[idx] = new_line
+    return "\n".join(lines) + "\n"
+
+
+def env_value_ok(val):
+    return "\n" not in val and "\r" not in val and not CONTROL_RE.search(val)
+
+
+def textarea_to_env(val):
+    """Textarea text -> one-line site.env value (newline becomes a literal \\n)."""
+    val = val.replace("\r\n", "\n").replace("\r", "\n").strip()
+    return "\\n".join(part.strip() for part in val.split("\n"))
+
+
+def env_to_textarea(val):
+    return val.replace("\\n", "\n")
+
+
+def new_secret():
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    return "".join(secrets.choice(alphabet) for _ in range(24))
+
+
+# ---------------------------------------------------------------------------
+# Publishing (build + deploy via scripts/publish.sh)
+# ---------------------------------------------------------------------------
+
+def script_env(extra=None):
+    env = {
+        "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
+        "HOME": STATE_DIR,
+        "STATE_DIR": STATE_DIR,
+        "SITE_ENV": SITE_ENV,
+        "WEB_ROOT": WEB_ROOT,
+    }
+    if os.environ.get("TMPDIR"):
+        env["TMPDIR"] = os.environ["TMPDIR"]
+    env.update(extra or {})
+    return env
+
+
+def run_script(args, extra_env=None, timeout=300):
+    try:
+        p = subprocess.run(
+            ["bash", *args], cwd=REPO_DIR, env=script_env(extra_env),
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout,
+        )
+        out = ANSI_RE.sub("", p.stdout.decode("utf-8", "replace"))
+        return p.returncode == 0, out.strip()
+    except subprocess.TimeoutExpired:
+        return False, "Zeitüberschreitung beim Bauen der Seite."
+
+
+def publish():
+    return run_script([os.path.join(REPO_DIR, "scripts", "publish.sh")])
+
+
+def config_paths():
+    paths = [SITE_ENV, LETTER_FILE]
+    for base in ("photo", "signature"):
+        for ext in ("jpg", "jpeg", "png", "webp"):
+            paths.append(os.path.join(STATE_DIR, f"{base}.{ext}"))
+    return paths
+
+
+def snapshot():
+    snap = {}
+    for p in config_paths():
+        try:
+            with open(p, "rb") as f:
+                snap[p] = f.read()
+        except FileNotFoundError:
+            snap[p] = None
+    return snap
+
+
+def restore(snap):
+    for p, data in snap.items():
+        if data is None:
+            try:
+                os.unlink(p)
+            except FileNotFoundError:
+                pass
+        else:
+            write_atomic(p, data)
+
+
+def change_and_publish(mutate):
+    """Run mutate() and publish. On a failed build, restore the old config
+    (the live site is untouched then: the deploy only swaps after a good build).
+    Returns (ok, log)."""
+    with STATE_LOCK:
+        snap = snapshot()
+        try:
+            mutate()
+        except Exception:
+            restore(snap)
+            raise
+        ok, out = publish()
+        if not ok:
+            restore(snap)
+        return ok, out
+
+
+# ---------------------------------------------------------------------------
+# Auth: password, setup code, sessions, rate limiting
+# ---------------------------------------------------------------------------
+
+def is_configured():
+    return os.path.isfile(AUTH_FILE)
+
+
+def gen_setup_code():
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    raw = "".join(secrets.choice(alphabet) for _ in range(12))
+    return f"{raw[0:4]}-{raw[4:8]}-{raw[8:12]}"
+
+
+def ensure_setup_code():
+    if is_configured():
+        return None
+    code = read_text(SETUP_CODE_FILE).strip()
+    if not code:
+        code = gen_setup_code()
+        write_atomic(SETUP_CODE_FILE, code + "\n", 0o600)
+        log(f"No admin password set yet. Setup code: {code} (also in {SETUP_CODE_FILE})")
+    return code
+
+
+def norm_code(s):
+    return re.sub(r"[^A-Z0-9]", "", s.upper())
+
+
+def hash_password(password, salt=None, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P):
+    salt = salt or secrets.token_bytes(16)
+    with HASH_SLOTS:
+        dk = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p, maxmem=64 * 1024 * 1024, dklen=32)
+    return salt, dk
+
+
+def save_password(password):
+    salt, dk = hash_password(password)
+    data = {
+        "kdf": "scrypt", "n": SCRYPT_N, "r": SCRYPT_R, "p": SCRYPT_P,
+        "salt": base64.b64encode(salt).decode(), "hash": base64.b64encode(dk).decode(),
+        "set_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    write_atomic(AUTH_FILE, json.dumps(data, indent=2) + "\n", 0o600)
+
+
+def check_password(password):
+    try:
+        data = json.loads(read_text(AUTH_FILE))
+        salt = base64.b64decode(data["salt"])
+        want = base64.b64decode(data["hash"])
+        _, dk = hash_password(password, salt, int(data["n"]), int(data["r"]), int(data["p"]))
+        return hmac.compare_digest(dk, want)
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+class Sessions:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.items = {}
+
+    def create(self):
+        now = time.time()
+        token = secrets.token_urlsafe(32)
+        with self.lock:
+            self._expire(now)
+            while len(self.items) >= MAX_SESSIONS:
+                oldest = min(self.items, key=lambda t: self.items[t]["last"])
+                del self.items[oldest]
+            self.items[token] = {"csrf": secrets.token_urlsafe(24), "created": now, "last": now, "flash": []}
+        return token
+
+    def get(self, token):
+        if not token:
+            return None
+        now = time.time()
+        with self.lock:
+            self._expire(now)
+            s = self.items.get(token)
+            if s:
+                s["last"] = now
+            return s
+
+    def drop(self, token):
+        with self.lock:
+            self.items.pop(token, None)
+
+    def drop_all_except(self, keep):
+        with self.lock:
+            for t in list(self.items):
+                if t != keep:
+                    del self.items[t]
+
+    def _expire(self, now):
+        for t, s in list(self.items.items()):
+            if now - s["last"] > SESSION_IDLE or now - s["created"] > SESSION_MAX:
+                del self.items[t]
+
+
+class Throttle:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.fails = {}       # ip -> [timestamps]
+        self.all = []
+
+    def _prune(self, now):
+        self.all = [t for t in self.all if now - t < FAIL_WINDOW]
+        for ip in list(self.fails):
+            self.fails[ip] = [t for t in self.fails[ip] if now - t < FAIL_WINDOW]
+            if not self.fails[ip]:
+                del self.fails[ip]
+
+    def blocked(self, ip):
+        """Seconds to wait, or 0."""
+        now = time.time()
+        with self.lock:
+            self._prune(now)
+            mine = self.fails.get(ip, [])
+            if len(mine) >= FAIL_PER_IP:
+                return int(FAIL_WINDOW - (now - mine[0])) + 1
+            if len(self.all) >= FAIL_GLOBAL:
+                return int(FAIL_WINDOW - (now - self.all[0])) + 1
+            return 0
+
+    def fail(self, ip):
+        now = time.time()
+        with self.lock:
+            self.fails.setdefault(ip, []).append(now)
+            self.all.append(now)
+
+    def clear(self, ip):
+        with self.lock:
+            self.fails.pop(ip, None)
+
+
+SESSIONS = Sessions()
+THROTTLE = Throttle()
+
+
+# ---------------------------------------------------------------------------
+# Designs
+# ---------------------------------------------------------------------------
+
+class DesignError(Exception):
+    pass
+
+
+def slugify(s):
+    s = s.lower()
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        s = s.replace(a, b)
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return s[:40].strip("-")
+
+
+def read_manifest(folder):
+    path = os.path.join(folder, "design.json")
+    try:
+        if os.path.getsize(path) > 64 * 1024:
+            return {}
+        data = json.loads(read_text(path))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def design_dir(design_id):
+    if design_id == "default":
+        return DEFAULT_DESIGN_DIR
+    if not DESIGN_ID_RE.match(design_id or ""):
+        return None
+    return os.path.join(DESIGNS_DIR, design_id)
+
+
+def list_designs():
+    out = []
+    ids = ["default"]
+    if os.path.isdir(DESIGNS_DIR):
+        ids += sorted(d for d in os.listdir(DESIGNS_DIR) if DESIGN_ID_RE.match(d) and d != "default"
+                      and os.path.isfile(os.path.join(DESIGNS_DIR, d, "index.html")))
+    for did in ids:
+        folder = design_dir(did)
+        m = read_manifest(folder)
+        name = m.get("name") if isinstance(m.get("name"), str) else did
+        desc = m.get("description") if isinstance(m.get("description"), str) else ""
+        author = m.get("author") if isinstance(m.get("author"), str) else ""
+        try:
+            mtime = datetime.fromtimestamp(os.path.getmtime(os.path.join(folder, "index.html")))
+        except OSError:
+            mtime = None
+        out.append({"id": did, "name": name[:60], "description": desc[:300], "author": author[:60],
+                    "builtin": did == "default", "mtime": mtime})
+    return out
+
+
+def lint_design(folder):
+    """Warnings for things the site's Content-Security-Policy will block."""
+    warns = []
+    index = read_text(os.path.join(folder, "index.html"))
+    if re.search(r"<script(?![^>]*\bsrc=)[^>]*>\s*\S", index, re.I):
+        warns.append("index.html enthält Inline-<script>: wird von der CSP blockiert. Code in eine .js-Datei auslagern.")
+    if re.search(r"<style[\s>]", index, re.I):
+        warns.append("index.html enthält <style>: wird von der CSP blockiert. CSS in eine .css-Datei auslagern.")
+    if re.search(r"\sstyle\s*=", index, re.I):
+        warns.append("index.html enthält style=\"…\"-Attribute: werden von der CSP blockiert.")
+    if re.search(r"\son[a-z]+\s*=", index, re.I):
+        warns.append("index.html enthält Event-Handler wie onclick=\"…\": werden von der CSP blockiert, addEventListener verwenden.")
+    for m in re.finditer(r"""(?:src|href)\s*=\s*["']?(https?://[^"'\s>]+)""", index, re.I):
+        if "__DOMAIN__" not in m.group(1):
+            warns.append(f"Externe Adresse {m.group(1)[:80]}: externe Dateien werden blockiert, alles muss im Zip liegen.")
+            break
+    for root, _, files in os.walk(folder):
+        for fn in files:
+            if fn.endswith(".css"):
+                css = read_text(os.path.join(root, fn))
+                if re.search(r"""(@import\s+(url\()?\s*["']?https?:|url\(\s*["']?https?:)""", css, re.I):
+                    warns.append(f"{fn} lädt externe Dateien (z. B. Google Fonts): werden blockiert, Schriften ins Zip legen.")
+    return warns
+
+
+def extract_design(data, filename):
+    """Validate a design zip and unpack it into DESIGNS_DIR/<id>.
+    Returns (design_id, warnings). Raises DesignError."""
+    if len(data) > MAX_ZIP:
+        raise DesignError(f"Die Zip-Datei ist grösser als {MAX_ZIP // (1024 * 1024)} MB.")
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise DesignError("Das ist keine gültige Zip-Datei.")
+
+    warns = []
+    entries = []
+    for info in zf.infolist():
+        name = info.filename
+        if info.is_dir():
+            continue
+        if "\\" in name or name.startswith("/") or "\x00" in name:
+            raise DesignError(f"Ungültiger Pfad im Zip: {name!r}")
+        parts = name.split("/")
+        if any(p in ("", ".", "..") for p in parts):
+            raise DesignError(f"Ungültiger Pfad im Zip: {name!r}")
+        if "__MACOSX" in parts or parts[-1] in IGNORED_ZIP_NAMES:
+            continue
+        if any(p.startswith(".") for p in parts):
+            warns.append(f"Versteckte Datei übersprungen: {name}")
+            continue
+        if stat.S_ISLNK(info.external_attr >> 16):
+            raise DesignError(f"Symlinks sind nicht erlaubt: {name}")
+        if info.flag_bits & 0x1:
+            raise DesignError("Verschlüsselte Zip-Dateien werden nicht unterstützt.")
+        bad = [p for p in parts if not ZIP_PART_RE.match(p)]
+        if bad:
+            raise DesignError(f"Dateiname mit unerlaubten Zeichen: {name!r} (nur A–Z, a–z, 0–9, Punkt, - und _; keine Leerzeichen/Umlaute)")
+        ext = parts[-1].rsplit(".", 1)[-1].lower() if "." in parts[-1] else ""
+        if ext not in ALLOWED_DESIGN_EXT:
+            raise DesignError(f"Dateityp nicht erlaubt: {name} (erlaubt: {', '.join(sorted(ALLOWED_DESIGN_EXT))})")
+        entries.append((parts, info))
+
+    if not entries:
+        raise DesignError("Das Zip ist leer.")
+    if len(entries) > MAX_ZIP_FILES:
+        raise DesignError(f"Zu viele Dateien im Zip (max. {MAX_ZIP_FILES}).")
+
+    # A zipped folder: strip the single top-level directory.
+    if not any(len(p) == 1 and p[0] == "index.html" for p, _ in entries):
+        tops = {p[0] for p, _ in entries}
+        if len(tops) == 1 and all(len(p) > 1 for p, _ in entries):
+            entries = [(p[1:], i) for p, i in entries]
+    if not any(len(p) == 1 and p[0] == "index.html" for p, _ in entries):
+        raise DesignError("index.html fehlt (muss im Zip ganz oben liegen oder in genau einem Ordner).")
+
+    seen = set()
+    for p, _ in entries:
+        key = "/".join(p).lower()
+        if key in seen:
+            raise DesignError(f"Doppelter Dateiname (Gross-/Kleinschreibung): {'/'.join(p)}")
+        seen.add(key)
+
+    os.makedirs(DESIGNS_DIR, exist_ok=True)
+    tmp = tempfile.mkdtemp(dir=DESIGNS_DIR, prefix=".upload-")
+    try:
+        total = 0
+        for parts, info in entries:
+            dest = os.path.join(tmp, *parts)
+            if not os.path.abspath(dest).startswith(tmp + os.sep):
+                raise DesignError(f"Ungültiger Pfad im Zip: {'/'.join(parts)}")
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            size = 0
+            with zf.open(info) as src, open(dest, "wb") as out:
+                while True:
+                    chunk = src.read(65536)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    total += len(chunk)
+                    if size > MAX_ZIP_MEMBER:
+                        raise DesignError(f"Datei zu gross: {'/'.join(parts)} (max. {MAX_ZIP_MEMBER // (1024 * 1024)} MB)")
+                    if total > MAX_ZIP_TOTAL:
+                        raise DesignError(f"Entpackt grösser als {MAX_ZIP_TOTAL // (1024 * 1024)} MB.")
+                    out.write(chunk)
+            os.chmod(dest, 0o640)
+
+        try:
+            read_text(os.path.join(tmp, "index.html")).encode()
+        except UnicodeDecodeError:
+            raise DesignError("index.html muss UTF-8-kodiert sein.")
+
+        manifest = {}
+        if os.path.isfile(os.path.join(tmp, "design.json")):
+            try:
+                manifest = json.loads(read_text(os.path.join(tmp, "design.json")))
+            except (ValueError, UnicodeDecodeError) as e:
+                raise DesignError(f"design.json ist kein gültiges JSON: {e}")
+            if not isinstance(manifest, dict):
+                raise DesignError("design.json muss ein JSON-Objekt sein ({ … }).")
+            bg = manifest.get("icon_background")
+            if bg is not None and not (isinstance(bg, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", bg)):
+                raise DesignError('design.json: "icon_background" muss eine Farbe wie "#d3dece" sein.')
+
+        did = manifest.get("id") if isinstance(manifest.get("id"), str) else ""
+        if did and not DESIGN_ID_RE.match(did):
+            raise DesignError('design.json: "id" darf nur a–z, 0–9 und - enthalten (max. 40 Zeichen), z. B. "sternenhimmel".')
+        if not did:
+            stem = os.path.basename(filename or "").rsplit(".", 1)[0]
+            did = slugify(stem) or "design-" + datetime.now().strftime("%Y%m%d%H%M%S")
+            if did.startswith("design-") and stem.lower().startswith("design-"):
+                did = did[len("design-"):] or did
+        if did == "default":
+            raise DesignError('Die Id "default" ist für das eingebaute Design reserviert. Bitte "id" in design.json oder den Zip-Namen ändern.')
+        if not DESIGN_ID_RE.match(did):
+            raise DesignError(f"Ungültige Design-Id {did!r}.")
+
+        warns += lint_design(tmp)
+        return did, tmp, warns
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+
+
+def install_design(tmp, did):
+    final = os.path.join(DESIGNS_DIR, did)
+    old = None
+    if os.path.exists(final):
+        old = tempfile.mkdtemp(dir=DESIGNS_DIR, prefix=".old-")
+        os.rmdir(old)
+        os.rename(final, old)
+    os.rename(tmp, final)
+    os.chmod(final, 0o750)
+    if old:
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def test_build(folder):
+    out = tempfile.mkdtemp(prefix="design-test-")
+    try:
+        return run_script([os.path.join(REPO_DIR, "scripts", "build.sh"), os.path.join(out, "site")],
+                          {"BIRTHDAY_DESIGN_DIR": folder}, timeout=180)
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+
+
+def zip_design(did):
+    folder = design_dir(did)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for root, dirs, files in os.walk(folder):
+            dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+            for fn in sorted(files):
+                if fn.startswith("."):
+                    continue
+                full = os.path.join(root, fn)
+                if os.path.islink(full) or not os.path.isfile(full):
+                    continue
+                zf.write(full, os.path.relpath(full, folder))
+        if os.path.isfile(DESIGNS_GUIDE) and not os.path.exists(os.path.join(folder, "DESIGNS.md")):
+            zf.write(DESIGNS_GUIDE, "DESIGNS.md")
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Request parsing helpers
+# ---------------------------------------------------------------------------
+
+class Form:
+    def __init__(self):
+        self.fields = {}
+        self.files = {}   # name -> (filename, bytes)
+
+    def get(self, name, default=""):
+        return self.fields.get(name, default)
+
+
+def parse_body(ctype, body):
+    form = Form()
+    ctype = ctype or ""
+    if ctype.startswith("application/x-www-form-urlencoded"):
+        for k, v in urllib.parse.parse_qsl(body.decode("utf-8", "replace"), keep_blank_values=True):
+            form.fields[k] = v
+    elif ctype.startswith("multipart/form-data"):
+        msg = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(
+            b"Content-Type: " + ctype.encode("latin-1") + b"\r\n\r\n" + body)
+        if not msg.is_multipart():
+            return form
+        for part in msg.iter_parts():
+            name = part.get_param("name", header="content-disposition")
+            if not name:
+                continue
+            payload = part.get_payload(decode=True) or b""
+            filename = part.get_filename()
+            if filename is not None:
+                if payload:
+                    form.files[name] = (filename, payload)
+            else:
+                form.fields[name] = payload.decode("utf-8", "replace")
+    return form
+
+
+def image_ext(data):
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if len(data) > 12 and data[0:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def find_image(base):
+    for ext in ("jpg", "jpeg", "png", "webp"):
+        p = os.path.join(STATE_DIR, f"{base}.{ext}")
+        if os.path.isfile(p):
+            return p, ext
+    return None, None
+
+
+# ---------------------------------------------------------------------------
+# HTML
+# ---------------------------------------------------------------------------
+
+def e(s):
+    return html.escape(str(s if s is not None else ""), quote=True)
+
+
+def css_version():
+    try:
+        return str(int(os.path.getmtime(os.path.join(STATIC_DIR, "admin.css"))))
+    except OSError:
+        return "0"
+
+
+def page(title, body, wide=False):
+    return f"""<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>{e(title)} · Geburtstagsseite</title>
+<link rel="stylesheet" href="/admin/static/admin.css?v={css_version()}">
+</head>
+<body>
+<main class="wrap{' wide' if wide else ''}">
+{body}
+</main>
+</body>
+</html>
+"""
+
+
+def flash_html(items):
+    out = []
+    for kind, text, detail in items:
+        d = ""
+        if detail:
+            d = f'<details><summary>Details</summary><pre>{e(detail[-6000:])}</pre></details>'
+        out.append(f'<div class="flash {e(kind)}" role="status"><p>{e(text)}</p>{d}</div>')
+    return "\n".join(out)
+
+
+def auth_card(title, intro, fields, action, button, error=""):
+    err = f'<div class="flash error" role="alert"><p>{e(error)}</p></div>' if error else ""
+    return page(title, f"""
+<section class="card auth">
+  <p class="kicker">Geburtstagsseite</p>
+  <h1>{e(title)}</h1>
+  <p class="muted">{intro}</p>
+  {err}
+  <form method="post" action="{e(action)}">
+    {fields}
+    <button type="submit" class="primary">{e(button)}</button>
+  </form>
+</section>""")
+
+
+def setup_page(error=""):
+    fields = f"""
+    <label>Setup-Code
+      <input name="code" required autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX">
+    </label>
+    <label>Neues Passwort <span class="muted">(mind. {PASSWORD_MIN} Zeichen)</span>
+      <input type="password" name="password" required minlength="{PASSWORD_MIN}" maxlength="200" autocomplete="new-password">
+    </label>
+    <label>Passwort wiederholen
+      <input type="password" name="password2" required minlength="{PASSWORD_MIN}" maxlength="200" autocomplete="new-password">
+    </label>"""
+    intro = ("Erste Anmeldung: Leg jetzt dein Passwort fest. Den Setup-Code zeigt <code>install.sh</code> "
+             "am Ende an, oder im Container: <code>cat /var/lib/birthday/admin/setup-code</code>")
+    return auth_card("Admin einrichten", intro, fields, "/admin/setup", "Passwort festlegen", error)
+
+
+def login_page(error=""):
+    fields = """
+    <label>Passwort
+      <input type="password" name="password" required autocomplete="current-password" autofocus>
+    </label>"""
+    return auth_card("Anmelden", "Admin-Konsole der Geburtstagsseite.", fields, "/admin/login", "Anmelden", error)
+
+
+def dashboard(sess):
+    cfg = parse_env(read_text(SITE_ENV))
+    csrf = f'<input type="hidden" name="csrf" value="{e(sess["csrf"])}">'
+    domain = cfg.get("DOMAIN", "")
+    secret = cfg.get("SECRET", "")
+    link = f"https://{domain}/{secret}/" if domain and secret else ""
+    active = cfg.get("DESIGN") or "default"
+    letter = read_text(LETTER_FILE)
+
+    flashes = flash_html(sess["flash"])
+    sess["flash"] = []
+
+    photo, _ = find_image("photo")
+    sig, _ = find_image("signature")
+    ts = str(int(time.time()))
+    photo_prev = (f'<img class="preview" src="/admin/file/photo?t={ts}" alt="Aktuelles Foto">' if photo
+                  else '<p class="muted">Kein Foto.</p>')
+    sig_prev = (f'<img class="preview sig" src="/admin/file/signature?t={ts}" alt="Aktuelle Unterschrift">' if sig
+                else '<p class="muted">Keine Unterschrift: dein Name erscheint in Schreibschrift.</p>')
+    photo_del = (f'<form method="post" action="/admin/photo/delete">{csrf}<button class="danger">Foto entfernen</button></form>'
+                 if photo else "")
+    sig_del = (f'<form method="post" action="/admin/signature/delete">{csrf}<button class="danger">Unterschrift entfernen</button></form>'
+               if sig else "")
+
+    cards = []
+    for d in list_designs():
+        is_active = d["id"] == active
+        badge = '<span class="badge">aktiv</span>' if is_active else ""
+        meta = []
+        if d["builtin"]:
+            meta.append("eingebaut")
+        if d["author"]:
+            meta.append(f"von {e(d['author'])}")
+        if d["mtime"] and not d["builtin"]:
+            meta.append(f"hochgeladen {d['mtime']:%d.%m.%Y %H:%M}")
+        actions = []
+        if not is_active:
+            actions.append(f'<form method="post" action="/admin/design/activate">{csrf}'
+                           f'<input type="hidden" name="id" value="{e(d["id"])}"><button class="primary">Aktivieren</button></form>')
+        actions.append(f'<a class="button" href="/admin/design/download/{e(d["id"])}.zip">Herunterladen</a>')
+        if not d["builtin"] and not is_active:
+            actions.append(f'<form method="post" action="/admin/design/delete">{csrf}'
+                           f'<input type="hidden" name="id" value="{e(d["id"])}"><button class="danger">Löschen</button></form>')
+        cards.append(f"""
+      <li class="design{' active' if is_active else ''}">
+        <div>
+          <h3>{e(d['name'])} {badge}</h3>
+          <p class="muted small"><code>{e(d['id'])}</code>{' · ' + ' · '.join(meta) if meta else ''}</p>
+          {f'<p class="small">{e(d["description"])}</p>' if d['description'] else ''}
+        </div>
+        <div class="actions">{''.join(actions)}</div>
+      </li>""")
+
+    npm_ip = cfg.get("NPM_IP", "")
+    candles = cfg.get("CANDLES", "")
+
+    body = f"""
+<header class="top">
+  <div>
+    <p class="kicker">Geburtstagsseite</p>
+    <h1>Admin</h1>
+  </div>
+  <form method="post" action="/admin/logout">{csrf}<button>Abmelden</button></form>
+</header>
+{flashes}
+
+<section class="card">
+  <h2>Geheimer Link</h2>
+  {f'<p class="link"><a href="{e(link)}" target="_blank" rel="noopener noreferrer">{e(link)}</a></p>' if link else '<p class="muted">Noch kein Link.</p>'}
+  <p class="muted small">Wer den Link hat, sieht die Seite. Ein neuer Link macht den alten sofort ungültig.</p>
+  <form method="post" action="/admin/link" class="inline">
+    {csrf}
+    <label class="check"><input type="checkbox" name="confirm" value="1" required> Alter Link soll nicht mehr funktionieren</label>
+    <button class="danger">Neuen Link erzeugen</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Texte</h2>
+  <form method="post" action="/admin/settings" class="grid">
+    {csrf}
+    <label>Ihr Name <span class="muted">(„Alles Gute, …!“)</span>
+      <input name="HER_NAME" value="{e(cfg.get('HER_NAME', ''))}" required maxlength="60">
+    </label>
+    <label>Dein Name <span class="muted">(Unterschrift)</span>
+      <input name="YOUR_NAME" value="{e(cfg.get('YOUR_NAME', ''))}" required maxlength="60">
+    </label>
+    <label>Kerzen <span class="muted">(1–15)</span>
+      <input type="number" name="CANDLES" value="{e(candles)}" min="1" max="15" required>
+    </label>
+    <label class="full">Kurze Nachricht <span class="muted">(oben im Brief, optional)</span>
+      <textarea name="MESSAGE" rows="3" maxlength="1000">{e(env_to_textarea(cfg.get('MESSAGE', '')))}</textarea>
+    </label>
+    <label class="full">Langer Brief <span class="muted">(optional; Leerzeile = neuer Absatz)</span>
+      <textarea name="LETTER" rows="12" maxlength="20000">{e(letter)}</textarea>
+    </label>
+    <label class="full">P.S. <span class="muted">(optional, klappt beim Antippen auf)</span>
+      <textarea name="PS" rows="2" maxlength="500">{e(env_to_textarea(cfg.get('PS', '')))}</textarea>
+    </label>
+    <div class="full"><button class="primary">Speichern &amp; veröffentlichen</button></div>
+  </form>
+</section>
+
+<section class="card two">
+  <div>
+    <h2>Foto</h2>
+    {photo_prev}
+    <form method="post" action="/admin/photo" enctype="multipart/form-data">
+      {csrf}
+      <label>Bildunterschrift <span class="muted">(optional)</span>
+        <input name="PHOTO_CAPTION" value="{e(cfg.get('PHOTO_CAPTION', ''))}" maxlength="100">
+      </label>
+      <label>Neues Foto <span class="muted">(JPG, PNG oder WebP, max. 20 MB; Metadaten/GPS werden entfernt)</span>
+        <input type="file" name="file" accept="image/jpeg,image/png,image/webp">
+      </label>
+      <button class="primary">Speichern</button>
+    </form>
+    {photo_del}
+  </div>
+  <div>
+    <h2>Unterschrift</h2>
+    {sig_prev}
+    <form method="post" action="/admin/signature" enctype="multipart/form-data">
+      {csrf}
+      <label>Bild deiner Unterschrift <span class="muted">(auf weissem Papier, eng zugeschnitten, max. 3 MB)</span>
+        <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required>
+      </label>
+      <button class="primary">Hochladen</button>
+    </form>
+    {sig_del}
+  </div>
+</section>
+
+<section class="card">
+  <h2>Design</h2>
+  <ul class="designs">{''.join(cards)}</ul>
+  <form method="post" action="/admin/design/upload" enctype="multipart/form-data" class="upload">
+    {csrf}
+    <label>Neues Design als Zip <span class="muted">(max. 25 MB; gleiche Id ersetzt das bestehende)</span>
+      <input type="file" name="file" accept=".zip,application/zip" required>
+    </label>
+    <label class="check"><input type="checkbox" name="activate" value="1" checked> Gleich aktivieren</label>
+    <button class="primary">Hochladen</button>
+  </form>
+  <p class="muted small">Wie ein Design-Zip aufgebaut sein muss: <a href="/admin/help/designs" target="_blank" rel="noopener">Anleitung (DESIGNS.md)</a>.
+  Tipp: „Herunterladen“ beim Design „Klassisch“ liefert eine fertige Vorlage.</p>
+</section>
+
+<section class="card two">
+  <div>
+    <h2>Server</h2>
+    <form method="post" action="/admin/server">
+      {csrf}
+      <label>Domain <span class="muted">(ohne https://, für Link und Vorschaubild)</span>
+        <input name="DOMAIN" value="{e(domain)}" required maxlength="253" spellcheck="false">
+      </label>
+      <button class="primary">Speichern</button>
+    </form>
+    <p class="muted small">NPM-IP: <code>{e(npm_ip)}</code>. Sie steuert Firewall und nginx und lässt sich nur im
+    Container ändern: <code>nano /var/lib/birthday/site.env</code>, dann <code>/opt/birthday/scripts/install.sh</code>.</p>
+  </div>
+  <div>
+    <h2>Passwort ändern</h2>
+    <form method="post" action="/admin/password">
+      {csrf}
+      <label>Aktuelles Passwort
+        <input type="password" name="current" required autocomplete="current-password">
+      </label>
+      <label>Neues Passwort <span class="muted">(mind. {PASSWORD_MIN} Zeichen)</span>
+        <input type="password" name="password" required minlength="{PASSWORD_MIN}" maxlength="200" autocomplete="new-password">
+      </label>
+      <label>Wiederholen
+        <input type="password" name="password2" required minlength="{PASSWORD_MIN}" maxlength="200" autocomplete="new-password">
+      </label>
+      <button class="primary">Passwort ändern</button>
+    </form>
+  </div>
+</section>
+"""
+    return page("Admin", body, wide=True)
+
+
+# ---------------------------------------------------------------------------
+# HTTP handler
+# ---------------------------------------------------------------------------
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "birthday-admin"
+    sys_version = ""
+    timeout = 180
+
+    # -- plumbing -----------------------------------------------------------
+
+    def log_message(self, fmt, *args):
+        log(f"{self.client_ip()} {fmt % args}")
+
+    def client_ip(self):
+        return self.headers.get("X-Real-IP") or self.client_address[0]
+
+    def send(self, status, body=b"", ctype="text/html; charset=utf-8", headers=None):
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def redirect(self, location="/admin/", cookie=None):
+        headers = {"Location": location}
+        if cookie is not None:
+            headers["Set-Cookie"] = cookie
+        self.send(HTTPStatus.SEE_OTHER, b"", "text/plain", headers)
+
+    def cookie_header(self, token, clear=False):
+        parts = [f"{COOKIE_NAME}={'' if clear else token}", "Path=/admin/", "HttpOnly", "SameSite=Strict"]
+        if COOKIE_SECURE:
+            parts.append("Secure")
+        if clear:
+            parts.append("Max-Age=0")
+        return "; ".join(parts)
+
+    def token(self):
+        raw = self.headers.get("Cookie", "")
+        for item in raw.split(";"):
+            k, _, v = item.strip().partition("=")
+            if k == COOKIE_NAME:
+                return v
+        return ""
+
+    def session(self):
+        return SESSIONS.get(self.token())
+
+    def not_found(self):
+        self.send(HTTPStatus.NOT_FOUND, "Nicht gefunden", "text/plain; charset=utf-8")
+
+    def same_origin(self):
+        """Reject requests a browser marks as coming from another site.
+        (With Referrer-Policy no-referrer, browsers send "Origin: null" for
+        our own forms, so null/missing is accepted; the CSRF token and the
+        SameSite=Strict cookie protect everything behind the login.)"""
+        if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            return False
+        origin = self.headers.get("Origin")
+        if not origin or origin == "null":
+            return True
+        return urllib.parse.urlsplit(origin).netloc == self.headers.get("Host", "")
+
+    # -- GET ----------------------------------------------------------------
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if path == "/admin/static/admin.css":
+            return self.serve_file(os.path.join(STATIC_DIR, "admin.css"), "text/css; charset=utf-8", cache=True)
+        if path == "/admin/":
+            if not is_configured():
+                ensure_setup_code()
+                return self.send(HTTPStatus.OK, setup_page())
+            sess = self.session()
+            if not sess:
+                return self.send(HTTPStatus.OK, login_page())
+            return self.send(HTTPStatus.OK, dashboard(sess))
+
+        sess = self.session() if is_configured() else None
+        if not sess:
+            return self.redirect("/admin/")
+        if path in ("/admin/file/photo", "/admin/file/signature"):
+            p, ext = find_image(path.rsplit("/", 1)[-1])
+            if not p:
+                return self.not_found()
+            return self.serve_file(p, IMAGE_TYPES[ext])
+        if path == "/admin/help/designs":
+            return self.serve_file(DESIGNS_GUIDE, "text/plain; charset=utf-8")
+        m = re.fullmatch(r"/admin/design/download/([a-z0-9-]+)\.zip", path)
+        if m:
+            did = m.group(1)
+            folder = design_dir(did)
+            if not folder or not os.path.isfile(os.path.join(folder, "index.html")):
+                return self.not_found()
+            data = zip_design(did)
+            return self.send(HTTPStatus.OK, data, "application/zip",
+                             {"Content-Disposition": f'attachment; filename="design-{did}.zip"'})
+        return self.not_found()
+
+    def serve_file(self, path, ctype, cache=False):
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError:
+            return self.not_found()
+        headers = {"Cache-Control": "max-age=86400"} if cache else None
+        self.send(HTTPStatus.OK, data, ctype, headers)
+
+    # -- POST ---------------------------------------------------------------
+
+    def do_POST(self):
+        path = urllib.parse.urlsplit(self.path).path
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            return self.send(HTTPStatus.LENGTH_REQUIRED, "Content-Length fehlt", "text/plain; charset=utf-8")
+        if length < 0 or length > MAX_BODY:
+            return self.send(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "Zu gross", "text/plain; charset=utf-8")
+        body = self.rfile.read(length)
+        if not self.same_origin():
+            return self.send(HTTPStatus.FORBIDDEN, "Ungültige Herkunft", "text/plain; charset=utf-8")
+        form = parse_body(self.headers.get("Content-Type"), body)
+
+        if path == "/admin/setup":
+            return self.post_setup(form)
+        if path == "/admin/login":
+            return self.post_login(form)
+
+        sess = self.session() if is_configured() else None
+        if not sess:
+            return self.redirect("/admin/")
+        if not hmac.compare_digest(form.get("csrf").encode(), sess["csrf"].encode()):
+            return self.send(HTTPStatus.FORBIDDEN, "Sitzung abgelaufen, bitte Seite neu laden.", "text/plain; charset=utf-8")
+
+        routes = {
+            "/admin/logout": self.post_logout,
+            "/admin/settings": self.post_settings,
+            "/admin/server": self.post_server,
+            "/admin/link": self.post_link,
+            "/admin/photo": self.post_photo,
+            "/admin/photo/delete": lambda s, f: self.post_delete_image(s, "photo"),
+            "/admin/signature": self.post_signature,
+            "/admin/signature/delete": lambda s, f: self.post_delete_image(s, "signature"),
+            "/admin/design/upload": self.post_design_upload,
+            "/admin/design/activate": self.post_design_activate,
+            "/admin/design/delete": self.post_design_delete,
+            "/admin/password": self.post_password,
+        }
+        handler = routes.get(path)
+        if not handler:
+            return self.not_found()
+        try:
+            handler(sess, form)
+        except Exception as exc:  # report, never leak a traceback page
+            log(f"error in {path}: {exc!r}")
+            sess["flash"].append(("error", "Unerwarteter Fehler, nichts geändert.", repr(exc)))
+            self.redirect("/admin/")
+
+    def throttled(self, render):
+        wait = THROTTLE.blocked(self.client_ip())
+        if wait:
+            self.send(HTTPStatus.TOO_MANY_REQUESTS,
+                      render(f"Zu viele Fehlversuche. Bitte in {wait // 60 + 1} Minuten nochmal versuchen."))
+            return True
+        return False
+
+    def post_setup(self, form):
+        if is_configured():
+            return self.redirect("/admin/")
+        if self.throttled(setup_page):
+            return
+        code = ensure_setup_code() or ""
+        pw, pw2 = form.get("password"), form.get("password2")
+        if not hmac.compare_digest(norm_code(form.get("code")).encode(), norm_code(code).encode()):
+            THROTTLE.fail(self.client_ip())
+            time.sleep(0.5)
+            return self.send(HTTPStatus.FORBIDDEN, setup_page("Setup-Code stimmt nicht."))
+        err = password_problem(pw, pw2)
+        if err:
+            return self.send(HTTPStatus.BAD_REQUEST, setup_page(err))
+        with STATE_LOCK:
+            if is_configured():
+                return self.redirect("/admin/")
+            save_password(pw)
+            try:
+                os.unlink(SETUP_CODE_FILE)
+            except FileNotFoundError:
+                pass
+        THROTTLE.clear(self.client_ip())
+        log(f"admin password set from {self.client_ip()}")
+        token = SESSIONS.create()
+        SESSIONS.get(token)["flash"].append(("ok", "Passwort gespeichert. Willkommen!", ""))
+        self.redirect("/admin/", self.cookie_header(token))
+
+    def post_login(self, form):
+        if not is_configured():
+            return self.redirect("/admin/")
+        if self.throttled(login_page):
+            return
+        if not check_password(form.get("password")):
+            THROTTLE.fail(self.client_ip())
+            log(f"failed login from {self.client_ip()}")
+            time.sleep(0.5)
+            return self.send(HTTPStatus.FORBIDDEN, login_page("Falsches Passwort."))
+        THROTTLE.clear(self.client_ip())
+        old = self.token()
+        if old:
+            SESSIONS.drop(old)
+        token = SESSIONS.create()
+        self.redirect("/admin/", self.cookie_header(token))
+
+    def post_logout(self, sess, form):
+        SESSIONS.drop(self.token())
+        self.redirect("/admin/", self.cookie_header("", clear=True))
+
+    def post_password(self, sess, form):
+        if self.throttled(lambda msg: page("Fehler", f'<div class="flash error"><p>{e(msg)}</p></div>')):
+            return
+        if not check_password(form.get("current")):
+            THROTTLE.fail(self.client_ip())
+            sess["flash"].append(("error", "Aktuelles Passwort stimmt nicht.", ""))
+            return self.redirect()
+        err = password_problem(form.get("password"), form.get("password2"))
+        if err:
+            sess["flash"].append(("error", err, ""))
+            return self.redirect()
+        with STATE_LOCK:
+            save_password(form.get("password"))
+        SESSIONS.drop_all_except(self.token())
+        sess["flash"].append(("ok", "Passwort geändert. Andere Sitzungen wurden abgemeldet.", ""))
+        self.redirect()
+
+    # -- content ------------------------------------------------------------
+
+    def report(self, sess, ok, out, success_msg):
+        if ok:
+            link = ""
+            m = re.search(r"Site deployed to .*\(version ([^)]+)\)", out)
+            if m:
+                link = f" (Version {m.group(1)})"
+            sess["flash"].append(("ok", success_msg + link, ""))
+        else:
+            sess["flash"].append(("error", "Die Seite konnte nicht gebaut werden, nichts wurde geändert.", out))
+        self.redirect()
+
+    def post_settings(self, sess, form):
+        vals = {
+            "HER_NAME": form.get("HER_NAME").strip(),
+            "YOUR_NAME": form.get("YOUR_NAME").strip(),
+            "CANDLES": form.get("CANDLES").strip(),
+            "MESSAGE": textarea_to_env(form.get("MESSAGE")),
+            "PS": textarea_to_env(form.get("PS")),
+        }
+        letter = form.get("LETTER").replace("\r\n", "\n").replace("\r", "\n").strip()
+        errors = []
+        if not vals["HER_NAME"] or len(vals["HER_NAME"]) > 60:
+            errors.append("Ihr Name: 1–60 Zeichen.")
+        if not vals["YOUR_NAME"] or len(vals["YOUR_NAME"]) > 60:
+            errors.append("Dein Name: 1–60 Zeichen.")
+        if not re.fullmatch(r"\d{1,2}", vals["CANDLES"]) or not 1 <= int(vals["CANDLES"]) <= 15:
+            errors.append("Kerzen: eine Zahl von 1 bis 15.")
+        else:
+            vals["CANDLES"] = str(int(vals["CANDLES"]))
+        if len(vals["MESSAGE"]) > 1000:
+            errors.append("Nachricht: max. 1000 Zeichen.")
+        if len(vals["PS"]) > 500:
+            errors.append("P.S.: max. 500 Zeichen.")
+        if len(letter) > 20000:
+            errors.append("Brief: max. 20 000 Zeichen.")
+        if CONTROL_RE.sub("", letter.replace("\t", "")) != letter.replace("\t", ""):
+            errors.append("Brief enthält unerlaubte Steuerzeichen.")
+        if any(not env_value_ok(v) for v in vals.values()):
+            errors.append("Unerlaubte Steuerzeichen in einem Feld.")
+        if errors:
+            sess["flash"].append(("error", " ".join(errors), ""))
+            return self.redirect()
+
+        def mutate():
+            write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), vals))
+            if letter:
+                write_atomic(LETTER_FILE, letter + "\n")
+            elif os.path.exists(LETTER_FILE):
+                os.unlink(LETTER_FILE)
+
+        ok, out = change_and_publish(mutate)
+        self.report(sess, ok, out, "Gespeichert und veröffentlicht.")
+
+    def post_server(self, sess, form):
+        domain = form.get("DOMAIN").strip().lower()
+        domain = re.sub(r"^https?://", "", domain).rstrip("/")
+        if not DOMAIN_RE.match(domain) or len(domain) > 253:
+            sess["flash"].append(("error", "Domain: nur den Hostnamen, z. B. geburtstag.example.ch.", ""))
+            return self.redirect()
+        ok, out = change_and_publish(lambda: write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"DOMAIN": domain})))
+        self.report(sess, ok, out, "Domain gespeichert.")
+
+    def post_link(self, sess, form):
+        if form.get("confirm") != "1":
+            sess["flash"].append(("error", "Bitte bestätigen, dass der alte Link ungültig werden soll.", ""))
+            return self.redirect()
+        secret = new_secret()
+        assert SECRET_RE.match(secret)
+        ok, out = change_and_publish(lambda: write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"SECRET": secret})))
+        self.report(sess, ok, out, "Neuer Link erzeugt, der alte funktioniert nicht mehr.")
+
+    def save_image(self, sess, base, data, limit):
+        ext = image_ext(data)
+        if not ext:
+            sess["flash"].append(("error", "Nur JPG, PNG oder WebP (iPhone-Fotos vorher als JPG exportieren, HEIC geht nicht).", ""))
+            return False
+        if len(data) > limit:
+            sess["flash"].append(("error", f"Datei zu gross (max. {limit / 1_000_000:.0f} MB).", ""))
+            return False
+
+        def mutate():
+            for old in ("jpg", "jpeg", "png", "webp"):
+                p = os.path.join(STATE_DIR, f"{base}.{old}")
+                if os.path.exists(p):
+                    os.unlink(p)
+            write_atomic(os.path.join(STATE_DIR, f"{base}.{ext}"), data)
+        return mutate
+
+    def post_photo(self, sess, form):
+        caption = form.get("PHOTO_CAPTION").strip()
+        if len(caption) > 100 or not env_value_ok(caption):
+            sess["flash"].append(("error", "Bildunterschrift: max. 100 Zeichen, eine Zeile.", ""))
+            return self.redirect()
+        upload = form.files.get("file")
+        image_mutate = None
+        if upload:
+            image_mutate = self.save_image(sess, "photo", upload[1], MAX_PHOTO)
+            if not image_mutate:
+                return self.redirect()
+
+        def mutate():
+            write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"PHOTO_CAPTION": caption}))
+            if image_mutate:
+                image_mutate()
+        ok, out = change_and_publish(mutate)
+        self.report(sess, ok, out, "Foto gespeichert." if upload else "Bildunterschrift gespeichert.")
+
+    def post_signature(self, sess, form):
+        upload = form.files.get("file")
+        if not upload:
+            sess["flash"].append(("error", "Bitte eine Bilddatei wählen.", ""))
+            return self.redirect()
+        mutate = self.save_image(sess, "signature", upload[1], MAX_SIGNATURE)
+        if not mutate:
+            return self.redirect()
+        ok, out = change_and_publish(mutate)
+        self.report(sess, ok, out, "Unterschrift gespeichert.")
+
+    def post_delete_image(self, sess, base):
+        def mutate():
+            for ext in ("jpg", "jpeg", "png", "webp"):
+                p = os.path.join(STATE_DIR, f"{base}.{ext}")
+                if os.path.exists(p):
+                    os.unlink(p)
+        ok, out = change_and_publish(mutate)
+        self.report(sess, ok, out, "Foto entfernt." if base == "photo" else "Unterschrift entfernt.")
+
+    # -- designs ------------------------------------------------------------
+
+    def post_design_upload(self, sess, form):
+        upload = form.files.get("file")
+        if not upload:
+            sess["flash"].append(("error", "Bitte eine Zip-Datei wählen.", ""))
+            return self.redirect()
+        filename, data = upload
+        with STATE_LOCK:
+            try:
+                did, tmp, warns = extract_design(data, filename)
+            except DesignError as exc:
+                sess["flash"].append(("error", f"Design abgelehnt: {exc}", ""))
+                return self.redirect()
+            try:
+                ok, out = test_build(tmp)
+                if not ok:
+                    sess["flash"].append(("error", "Design abgelehnt: Testbau fehlgeschlagen.", out))
+                    return self.redirect()
+                install_design(tmp, did)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+        for w in warns:
+            sess["flash"].append(("warn", w, ""))
+        active = (parse_env(read_text(SITE_ENV)).get("DESIGN") or "default")
+        if form.get("activate") == "1" or active == did:
+            ok, out = change_and_publish(
+                lambda: write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"DESIGN": did})))
+            return self.report(sess, ok, out, f"Design „{did}“ hochgeladen und aktiviert.")
+        sess["flash"].append(("ok", f"Design „{did}“ hochgeladen.", ""))
+        self.redirect()
+
+    def post_design_activate(self, sess, form):
+        did = form.get("id")
+        folder = design_dir(did)
+        if not folder or not os.path.isfile(os.path.join(folder, "index.html")):
+            sess["flash"].append(("error", "Design nicht gefunden.", ""))
+            return self.redirect()
+        ok, out = change_and_publish(lambda: write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"DESIGN": did})))
+        self.report(sess, ok, out, f"Design „{did}“ ist jetzt aktiv.")
+
+    def post_design_delete(self, sess, form):
+        did = form.get("id")
+        with STATE_LOCK:
+            active = parse_env(read_text(SITE_ENV)).get("DESIGN") or "default"
+            folder = design_dir(did)
+            if did == "default" or not folder or not os.path.isdir(folder):
+                sess["flash"].append(("error", "Dieses Design kann nicht gelöscht werden.", ""))
+            elif did == active:
+                sess["flash"].append(("error", "Das aktive Design kann nicht gelöscht werden. Erst ein anderes aktivieren.", ""))
+            else:
+                shutil.rmtree(folder)
+                sess["flash"].append(("ok", f"Design „{did}“ gelöscht.", ""))
+        self.redirect()
+
+
+def password_problem(pw, pw2):
+    if len(pw) < PASSWORD_MIN:
+        return f"Das Passwort muss mindestens {PASSWORD_MIN} Zeichen lang sein."
+    if len(pw) > 200:
+        return "Das Passwort ist zu lang (max. 200 Zeichen)."
+    if pw != pw2:
+        return "Die Passwörter stimmen nicht überein."
+    return ""
+
+
+def main():
+    os.umask(0o027)
+    for d in (STATE_DIR, DESIGNS_DIR, ADMIN_DIR):
+        os.makedirs(d, exist_ok=True)
+    os.chmod(ADMIN_DIR, 0o700)
+    if not os.path.isfile(SITE_ENV):
+        log(f"warning: {SITE_ENV} not found; run scripts/install.sh first")
+    ensure_setup_code()
+    host, _, port = LISTEN.rpartition(":")
+    httpd = ThreadingHTTPServer((host or "127.0.0.1", int(port)), Handler)
+    httpd.daemon_threads = True
+    log(f"birthday-admin listening on {LISTEN} (state {STATE_DIR})")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
