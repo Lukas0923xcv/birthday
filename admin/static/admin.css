@@ -80,7 +80,7 @@ input, textarea {
   font-weight: 400;
 }
 textarea { resize: vertical; min-height: 3em; }
-input[type="checkbox"] { display: inline-block; width: auto; margin: 0; accent-color: var(--sage-dark); }
+input[type="checkbox"], input[type="radio"] { display: inline-block; width: auto; margin: 0; accent-color: var(--sage-dark); }
 input[type="file"] { padding: 8px; background: #fafbf8; }
 input:focus, textarea:focus { outline: 2px solid var(--sage); outline-offset: 1px; border-color: var(--sage); }
 
@@ -144,4 +144,99 @@ button.danger:hover { background: var(--rose-bg); border-color: var(--rose); }
   form.grid { grid-template-columns: 1fr; }
   .design { flex-direction: column; align-items: flex-start; }
   .design .actions { justify-content: flex-start; flex-wrap: wrap; }
+}
+
+/* ---------- Torte & Farben + Galerie ---------- */
+
+select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+select:focus { outline: 2px solid var(--sage); outline-offset: 1px; }
+
+fieldset.scope { border: 0; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+fieldset.scope legend { font-weight: 600; font-size: .92rem; margin-bottom: 6px; padding: 0; }
+fieldset.scope label.check { margin: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.cake-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 24px; align-items: center; }
+.cake-stage {
+  border-radius: 14px;
+  background: radial-gradient(120% 90% at 50% 20%, var(--bg, #e8eee4), var(--bg2, #d3dece));
+  padding: 8px;
+  min-height: 200px;
+}
+.cake-stage svg { display: block; width: 100%; height: auto; }
+
+.gallery { margin-top: 20px; border-top: 1px dashed var(--line); padding-top: 14px; position: relative; }
+.g-group { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 10px; background: #fff; }
+.g-group > summary { cursor: pointer; padding: 12px 14px; font-weight: 600; list-style-position: inside; }
+.g-group[open] > summary { border-bottom: 1px solid var(--line); }
+.g-inner { margin: 8px 10px; }
+.g-sub { padding: 2px 0 6px; }
+.g-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  padding: 12px;
+}
+.g-grid:empty { display: none; }
+
+.g-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 6px 6px 8px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: radial-gradient(120% 90% at 50% 20%, var(--bg, #e8eee4), var(--bg2, #d3dece));
+  white-space: normal;
+  text-align: center;
+  font-size: .82rem;
+  line-height: 1.25;
+}
+.g-card:hover { border-color: var(--sage); }
+.g-card.on { border-color: var(--sage-dark); box-shadow: 0 0 0 2px var(--sage-dark); }
+.g-card svg { display: block; width: 100%; height: auto; }
+.g-name { font-weight: 650; }
+.g-sub-label { color: var(--muted); font-weight: 400; }
+.g-swatches { display: flex; justify-content: center; gap: 3px; margin-top: 3px; }
+.g-swatches i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+
+.g-bar {
+  position: sticky;
+  bottom: 10px;
+  display: none;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: var(--sage-dark);
+  color: #fff;
+  font-size: .9rem;
+  box-shadow: 0 6px 18px rgba(47, 59, 51, .25);
+}
+.g-bar.show { display: flex; }
+.g-bar a { color: #fff; font-weight: 600; white-space: nowrap; }
+
+/* Candles in the drawings (same look as on the page, without animation). */
+.cake-stage .wick, .g-card .wick { stroke: #3d2f36; stroke-width: 1.1; stroke-linecap: round; }
+.cake-stage .flame-outer, .g-card .flame-outer { fill: #f2b257; }
+.cake-stage .flame-core, .g-card .flame-core { fill: #fff3d2; }
+.cake-stage .glow, .g-card .glow { opacity: .6; }
+
+@media (max-width: 720px) {
+  .cake-pick { grid-template-columns: 1fr; }
+  .g-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); padding: 10px; }
 }

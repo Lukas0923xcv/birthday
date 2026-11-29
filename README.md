@@ -26,6 +26,8 @@ Nginx Proxy Manager.
 - **Admin-Konsole** unter `https://DOMAIN/admin/` (Passwort, beim ersten Besuch festgelegt):
   alle Texte, Kerzen, Brief, P.S., Foto, Unterschrift, Domain und geheimen Link ändern,
   zwischen **drei eingebauten Designs** wählen (Klassisch, Sternenhimmel, Luftballons),
+  beim Design Klassisch **11 Tortenformen × 16 Farbpaletten** kombinieren (Farben für die ganze
+  Seite oder nur die Torte), alles in einer aufklappbaren **Galerie** ansehen,
   jedes Design vorher in einer **Vorschau** mit deinen echten Texten ansehen und **eigene
   Designs als Zip hochladen**. Aufbau der Zips: [DESIGNS.md](DESIGNS.md).
 
@@ -37,6 +39,7 @@ Nginx Proxy Manager.
 
 ```
 site/                 eingebautes Design „Klassisch“: index.html (mit Platzhaltern), style.css, app.js, design.json, fonts/ …
+                      cake.js (zeichnet die Torte), options.json (Tortenformen und Farbpaletten)
 designs/              weitere eingebaute Designs: sternenhimmel/, luftballons/
 admin/                Admin-Konsole (server.py, nur Python-Standardbibliothek; static/admin.css)
 DESIGNS.md            Anleitung: wie ein Design-Zip aufgebaut sein muss
@@ -240,7 +243,26 @@ und die Fehlermeldung wird angezeigt.
 | **Sternenhimmel** (`sternenhimmel`) | Nachthimmel mit Mond: pro Kerze ein Wunschstern, der als Sternschnuppe davonfliegt, dann eine goldgerahmte Karte |
 | **Luftballons** (`luftballons`) | Pastellbunt: pro Kerze ein Ballon zum Platzen, Konfetti, dann die Karte |
 
-Alle nutzen dieselben Einstellungen (Namen, Kerzenzahl, Nachricht, Brief, Foto, Unterschrift, P.S.),
+**Torte & Farben** (nur Design Klassisch): Tortenform und Farbpalette frei kombinieren,
+dazu wählen, ob die Palette die ganze Seite (Hintergrund, Umschlag, Brief, Siegel) oder nur
+die Torte einfärbt. Die Vorschau links aktualisiert sich sofort; *Vorschau dieser Auswahl*
+zeigt die komplette Seite, ohne etwas zu speichern; *Speichern & veröffentlichen* schaltet
+sie live. Darunter die **Galerie**, standardmässig zugeklappt:
+
+- *Alle Tortenformen* (11) in der gewählten Palette
+- *Alle Farbpaletten* (16) mit der gewählten Tortenform
+- *Alle Kombinationen* (176), nach Tortenform gruppiert und jeweils einzeln aufklappbar
+
+Antippen einer Karte übernimmt die Auswahl oben (gespeichert wird erst mit dem Knopf).
+
+| Tortenformen | Farbpaletten |
+|---|---|
+| Zweistöckig mit Guss, Dreistöckig, Drip Cake, Naked Cake, Sahnetorte, Streusel-Party, Modern & hoch, Tupfen & Streifen, Ombré, Blumenkranz, Mit Schleife | Salbei & Rosé, Rosengarten, Lavendel, Pfirsich, Minze, Himmelblau, Zitrone, Schokolade, Erdbeere, Champagner & Gold, Nachtblau & Gold, Koralle & Türkis, Pistazie, Beere, Regenbogen, Schwarz, Weiss & Gold |
+
+Im Container geht es auch ohne Konsole: `CAKE_STYLE`, `PALETTE` und `PALETTE_SCOPE` (`page`/`cake`)
+in `/var/lib/birthday/site.env`, die Ids stehen in `site/options.json`.
+
+Alle Designs nutzen dieselben Einstellungen (Namen, Kerzenzahl, Nachricht, Brief, Foto, Unterschrift, P.S.),
 du kannst also jederzeit wechseln. **Vorschau** baut ein Design mit deinen aktuellen Inhalten und
 öffnet es in einem neuen Tab unter `/admin/preview/<id>/`. Das sieht nur, wer in der Konsole angemeldet
 ist (nginx fragt die Konsole), und der geheime Link bleibt unverändert. **Aktivieren** schaltet es live.

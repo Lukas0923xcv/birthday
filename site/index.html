@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-cake="__CAKE_STYLE__" data-palette="__PALETTE__" data-scope="__PALETTE_SCOPE__">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -29,6 +29,9 @@
   <link rel="preload" href="fonts/cormorant-garamond-latin-500-italic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/nunito-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=__VERSION__">
+  <!-- Not deferred: they apply the colour palette before the first paint. -->
+  <script src="options.js?v=__VERSION__"></script>
+  <script src="cake.js?v=__VERSION__"></script>
   <script src="app.js?v=__VERSION__" defer></script>
 </head>
 <body data-candles="__CANDLES__">

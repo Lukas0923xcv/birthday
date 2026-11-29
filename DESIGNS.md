@@ -112,6 +112,20 @@ Alle Werte sind HTML-escaped, du musst nichts selbst escapen.
 | `__DOMAIN__` | die Domain, z. B. `geburtstag.example.ch` | für absolute Links, v. a. `og:image` |
 | `__SECRET__` | der geheime Pfad | für absolute Links: `https://__DOMAIN__/__SECRET__/` |
 | `__VERSION__` | Build-Version, z. B. `20261129120000-1a2b3c4d` | Cache-Busting: `style.css?v=__VERSION__` |
+| `__CAKE_STYLE__` | gewählte Tortenform, z. B. `drip` (Admin → *Torte & Farben*) | z. B. `<html data-cake="__CAKE_STYLE__">` |
+| `__PALETTE__` | gewählte Farbpalette, z. B. `lavendel` | z. B. `<html data-palette="__PALETTE__">` |
+| `__PALETTE_SCOPE__` | `page` (ganze Seite) oder `cake` (nur Torte) | z. B. `<html data-scope="__PALETTE_SCOPE__">` |
+
+Die letzten drei kommen aus dem Bereich *Torte & Farben* der Admin-Konsole. Eigene Designs
+dürfen sie ignorieren oder für eigene Varianten nutzen.
+
+### Optionen: options.json
+
+Liegt im Design eine `options.json`, schreibt der Build daraus zusätzlich `options.js`
+(`window.BDAY_OPTIONS = {…};`), damit dein JavaScript die Daten ohne `fetch` hat
+(die CSP verbietet `fetch`). Das eingebaute Design „Klassisch“ definiert dort seine
+Tortenformen (`styles`) und Farbpaletten (`palettes`); `site/cake.js` zeichnet daraus
+die Torte. Ein guter Startpunkt, wenn du eigene Varianten willst.
 
 Unbekannte Platzhalter (`__IRGENDWAS__`) bleiben stehen. Der Build bricht ab,
 wenn einer der obigen nach dem Ersetzen noch übrig ist (passiert nur bei

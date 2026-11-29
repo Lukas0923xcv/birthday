@@ -16,7 +16,9 @@ STATE_DIR="${STATE_DIR:-/var/lib/birthday}"
 if [[ -z "${SITE_ENV:-}" ]]; then
   if [[ -f "$STATE_DIR/site.env" ]]; then SITE_ENV="$STATE_DIR/site.env"; else SITE_ENV="$REPO_DIR/site.env"; fi
 fi
-CONFIG_DIR="$(cd "$(dirname "$SITE_ENV")" && pwd -P)"
+# BIRTHDAY_CONFIG_DIR: where letter/photo/signature/designs live, if not next to
+# SITE_ENV (the admin console previews unsaved settings from a temporary copy).
+CONFIG_DIR="${BIRTHDAY_CONFIG_DIR:-$(cd "$(dirname "$SITE_ENV")" && pwd -P)}"
 LETTER_FILE="${LETTER_FILE:-$CONFIG_DIR/letter.txt}"
 WEB_ROOT="${WEB_ROOT:-/var/www/birthday}"
 SERVICE_USER="${SERVICE_USER:-birthday}"
@@ -39,6 +41,7 @@ has_systemd() { [[ -d /run/systemd/system ]]; }
 load_config() {
   [[ -f "$SITE_ENV" ]] || die "Config not found: $SITE_ENV (copy site.env.example to site.env and edit it)."
   HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS="" SECRET="" PHOTO_CAPTION="" NPM_IP="" DESIGN=""
+  CAKE_STYLE="" PALETTE="" PALETTE_SCOPE=""
   local line key val n=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
@@ -53,7 +56,7 @@ load_config() {
       val="${val:1:${#val}-2}"
     fi
     case "$key" in
-      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN) printf -v "$key" '%s' "$val" ;;
+      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN|CAKE_STYLE|PALETTE|PALETTE_SCOPE) printf -v "$key" '%s' "$val" ;;
       *) warn "$SITE_ENV:$n: unknown key $key (ignored)" ;;
     esac
   done < "$SITE_ENV"
@@ -76,6 +79,13 @@ load_config() {
   DESIGN="${DESIGN:-default}"
   [[ "$DESIGN" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] \
     || die "DESIGN must be a design id like 'default' or 'sternenhimmel' (got '$DESIGN')"
+  # Cake style / colour palette for designs with options.json (e.g. Klassisch).
+  CAKE_STYLE="${CAKE_STYLE:-klassisch}"
+  PALETTE="${PALETTE:-salbei}"
+  PALETTE_SCOPE="${PALETTE_SCOPE:-page}"
+  [[ "$CAKE_STYLE" =~ ^[a-z0-9-]{1,40}$ ]] || die "CAKE_STYLE must be an id like 'klassisch' (got '$CAKE_STYLE')"
+  [[ "$PALETTE" =~ ^[a-z0-9-]{1,40}$ ]] || die "PALETTE must be an id like 'salbei' (got '$PALETTE')"
+  [[ "$PALETTE_SCOPE" == "page" || "$PALETTE_SCOPE" == "cake" ]] || die "PALETTE_SCOPE must be 'page' or 'cake' (got '$PALETTE_SCOPE')"
 }
 
 # Pick the design folder to build: BIRTHDAY_DESIGN_DIR (for testing a design
@@ -125,7 +135,7 @@ sub esc {
   return $s;
 }
 BEGIN {
-  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION PS SECRET PHOTO_CAPTION);
+  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION PS SECRET PHOTO_CAPTION CAKE_STYLE PALETTE PALETTE_SCOPE);
   $v{MESSAGE} =~ s/\\n/<br>/g;   # a literal \n in site.env becomes a line break
   $v{PS} =~ s/\\n/<br>/g;
   $v{PS_HIDDEN} = length($v{PS}) ? '' : ' hidden';
@@ -151,7 +161,7 @@ BEGIN {
   my @paras = grep { length } map { my $p = $_; $p =~ s/^\s+|\s+$//g; $p } split /\n[ \t]*\n/, $l;
   $v{LETTER} = join "\n        ", map { my $p = esc($_); $p =~ s/\n/<br>/g; "<p>$p</p>" } @paras;
 }
-s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|PHOTO)__/$v{$1}/g;
+s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|PHOTO)__/$v{$1}/g;
 PERL
 
 # build_site OUT_DIR  -> writes the finished site into OUT_DIR, sets VERSION.
@@ -206,7 +216,7 @@ build_site() {
   local hash
   hash="$(
     { (cd "$SITE_SRC" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r cat)
-      printf '%s\0' "$DESIGN" "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN" "$PS"
+      printf '%s\0' "$DESIGN" "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN" "$PS" "$CAKE_STYLE" "$PALETTE" "$PALETTE_SCOPE"
       if [[ -f "$LETTER_FILE" ]]; then cat "$LETTER_FILE"; fi
       if [[ -n "$sig_src" ]]; then cat "$sig_src"; fi
       if [[ -n "$photo_src" ]]; then cat "$photo_src"; fi
@@ -237,10 +247,16 @@ build_site() {
   B_HER_NAME="$HER_NAME" B_YOUR_NAME="$YOUR_NAME" B_MESSAGE="$MESSAGE" \
   B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" B_LETTER="$letter" B_PS="$PS" B_SIGNATURE_FILE="$sig_name" \
   B_SECRET="$SECRET" B_PHOTO_CAPTION="$PHOTO_CAPTION" B_PHOTO_SIZE="$photo_size" \
+  B_CAKE_STYLE="$CAKE_STYLE" B_PALETTE="$PALETTE" B_PALETTE_SCOPE="$PALETTE_SCOPE" \
     perl -pe "$SUBST_PERL" "$SITE_SRC/index.html" > "$out/index.html"
 
-  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|PHOTO)__' "$out/index.html"; then
+  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|PHOTO)__' "$out/index.html"; then
     die "Placeholder left in index.html after substitution."
+  fi
+
+  # Design options (cake styles, palettes …): options.json -> options.js for the page.
+  if [[ -f "$SITE_SRC/options.json" ]]; then
+    { printf 'window.BDAY_OPTIONS = '; cat "$SITE_SRC/options.json"; printf ';\n'; } > "$out/options.js"
   fi
 
   if [[ -f "$SITE_SRC/og.svg" && ! -f "$SITE_SRC/og.png" ]]; then
