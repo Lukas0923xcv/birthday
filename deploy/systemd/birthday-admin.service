@@ -12,6 +12,7 @@ User=birthday
 Group=birthday
 Environment=STATE_DIR=/var/lib/birthday
 Environment=WEB_ROOT=/var/www/birthday
+Environment=PREVIEW_ROOT=/var/www/birthday-preview
 Environment=BIRTHDAY_ADMIN_LISTEN=127.0.0.1:8081
 Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/usr/bin/python3 -I __REPO_DIR__/admin/server.py
@@ -22,7 +23,7 @@ UMask=0027
 # Hardening: may only write its own state and the web root.
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/birthday /var/www/birthday
+ReadWritePaths=/var/lib/birthday /var/www/birthday -/var/www/birthday-preview
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

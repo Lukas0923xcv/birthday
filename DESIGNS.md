@@ -161,6 +161,12 @@ Weitere Hinweise:
 - **Mobile first:** sie öffnet den Link fast sicher auf dem Handy.
   `<meta name="viewport" content="width=device-width, initial-scale=1">` nicht vergessen.
 - `prefers-reduced-motion` respektieren, wenn es viel Animation gibt.
+- Arbeitest du mit dem `hidden`-Attribut (Brief erst später zeigen), setz
+  `[hidden] { display: none !important; }` ins CSS. Sonst gewinnt z. B.
+  `display: flex` und ein unsichtbares Element liegt über allem.
+- **Vorschau nutzen:** In der Admin-Konsole zeigt *Vorschau* jedes Design mit deinen
+  echten Texten und Fotos und denselben Sicherheits-Headern wie die Live-Seite,
+  ohne den geheimen Link zu ändern. Einmal ganz durchspielen, bevor du aktivierst.
 
 ---
 
@@ -225,6 +231,7 @@ python3 -m http.server -d build 8000
 Dann `http://localhost:8000/` öffnen. Diese Vorschau hat keine CSP-Header.
 Prüf deshalb nach dem Hochladen auf dem Server einmal die Browser-Konsole.
 
+Am verlässlichsten ist die *Vorschau* in der Admin-Konsole (gleiche Header wie live).
 Beim Hochladen baut die Admin-Konsole das Design zuerst testweise. Schlägt das
 fehl, wird es abgelehnt und die Live-Seite bleibt unverändert. Aktivieren und
 Zurückwechseln geht jederzeit mit einem Klick.

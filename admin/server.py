@@ -50,10 +50,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC_DIR = os.path.join(REPO_DIR, "admin", "static")
 DEFAULT_DESIGN_DIR = os.path.join(REPO_DIR, "site")
+BUILTIN_DESIGNS_DIR = os.path.join(REPO_DIR, "designs")
 DESIGNS_GUIDE = os.path.join(REPO_DIR, "DESIGNS.md")
 
 STATE_DIR = os.environ.get("STATE_DIR", "/var/lib/birthday")
 WEB_ROOT = os.environ.get("WEB_ROOT", "/var/www/birthday")
+PREVIEW_ROOT = os.environ.get("PREVIEW_ROOT", "/var/www/birthday-preview")
+PREVIEW_MAX_AGE = 24 * 3600
 SITE_ENV = os.path.join(STATE_DIR, "site.env")
 LETTER_FILE = os.path.join(STATE_DIR, "letter.txt")
 DESIGNS_DIR = os.path.join(STATE_DIR, "designs")
@@ -441,20 +444,37 @@ def read_manifest(folder):
         return {}
 
 
+def builtin_ids():
+    """"default" (site/) plus the designs shipped in designs/<id>/."""
+    ids = ["default"]
+    if os.path.isdir(BUILTIN_DESIGNS_DIR):
+        ids += sorted(d for d in os.listdir(BUILTIN_DESIGNS_DIR) if DESIGN_ID_RE.match(d) and d != "default"
+                      and os.path.isfile(os.path.join(BUILTIN_DESIGNS_DIR, d, "index.html")))
+    return ids
+
+
 def design_dir(design_id):
     if design_id == "default":
         return DEFAULT_DESIGN_DIR
     if not DESIGN_ID_RE.match(design_id or ""):
         return None
+    builtin = os.path.join(BUILTIN_DESIGNS_DIR, design_id)
+    if os.path.isfile(os.path.join(builtin, "index.html")):
+        return builtin
     return os.path.join(DESIGNS_DIR, design_id)
+
+
+def is_builtin(design_id):
+    return design_id in builtin_ids()
 
 
 def list_designs():
     out = []
-    ids = ["default"]
+    ids = builtin_ids()
     if os.path.isdir(DESIGNS_DIR):
-        ids += sorted(d for d in os.listdir(DESIGNS_DIR) if DESIGN_ID_RE.match(d) and d != "default"
+        ids += sorted(d for d in os.listdir(DESIGNS_DIR) if DESIGN_ID_RE.match(d) and d not in ids
                       and os.path.isfile(os.path.join(DESIGNS_DIR, d, "index.html")))
+    builtins = set(builtin_ids())
     for did in ids:
         folder = design_dir(did)
         m = read_manifest(folder)
@@ -466,7 +486,7 @@ def list_designs():
         except OSError:
             mtime = None
         out.append({"id": did, "name": name[:60], "description": desc[:300], "author": author[:60],
-                    "builtin": did == "default", "mtime": mtime})
+                    "builtin": did in builtins, "mtime": mtime})
     return out
 
 
@@ -602,8 +622,8 @@ def extract_design(data, filename):
             did = slugify(stem) or "design-" + datetime.now().strftime("%Y%m%d%H%M%S")
             if did.startswith("design-") and stem.lower().startswith("design-"):
                 did = did[len("design-"):] or did
-        if did == "default":
-            raise DesignError('Die Id "default" ist für das eingebaute Design reserviert. Bitte "id" in design.json oder den Zip-Namen ändern.')
+        if is_builtin(did):
+            raise DesignError(f'Die Id "{did}" gehört zu einem eingebauten Design. Bitte "id" in design.json oder den Zip-Namen ändern.')
         if not DESIGN_ID_RE.match(did):
             raise DesignError(f"Ungültige Design-Id {did!r}.")
 
@@ -634,6 +654,61 @@ def test_build(folder):
                           {"BIRTHDAY_DESIGN_DIR": folder}, timeout=180)
     finally:
         shutil.rmtree(out, ignore_errors=True)
+
+
+def make_tree_public(root):
+    """nginx (www-data) must read the preview; the service umask is 027."""
+    os.chmod(root, 0o755)
+    for base, dirs, files in os.walk(root):
+        for d in dirs:
+            os.chmod(os.path.join(base, d), 0o755)
+        for f in files:
+            os.chmod(os.path.join(base, f), 0o644)
+
+
+def clean_previews(keep=None):
+    if not os.path.isdir(PREVIEW_ROOT):
+        return
+    now = time.time()
+    for name in os.listdir(PREVIEW_ROOT):
+        path = os.path.join(PREVIEW_ROOT, name)
+        try:
+            old = now - os.path.getmtime(path) > PREVIEW_MAX_AGE
+        except OSError:
+            continue
+        if name != keep and (old or name.startswith(".") or not DESIGN_ID_RE.match(name)):
+            shutil.rmtree(path, ignore_errors=True)
+
+
+def remove_preview(did):
+    if DESIGN_ID_RE.match(did or ""):
+        shutil.rmtree(os.path.join(PREVIEW_ROOT, did), ignore_errors=True)
+
+
+def build_preview(did):
+    """Build design `did` with the current texts/photo into PREVIEW_ROOT/<did>/.
+    Returns (ok, log)."""
+    folder = design_dir(did)
+    os.makedirs(PREVIEW_ROOT, exist_ok=True)
+    tmp = tempfile.mkdtemp(dir=PREVIEW_ROOT, prefix=".build-")
+    try:
+        out = os.path.join(tmp, "site")
+        ok, log_out = run_script([os.path.join(REPO_DIR, "scripts", "build.sh"), out],
+                                 {"BIRTHDAY_DESIGN_DIR": folder}, timeout=180)
+        if not ok:
+            return False, log_out
+        make_tree_public(out)
+        final = os.path.join(PREVIEW_ROOT, did)
+        old = None
+        if os.path.exists(final):
+            old = os.path.join(tmp, "old")
+            os.rename(final, old)
+        os.rename(out, final)
+        os.utime(final)
+        return True, log_out
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+        clean_previews(keep=did)
 
 
 def zip_design(did):
@@ -829,7 +904,8 @@ def dashboard(sess):
             meta.append(f"von {e(d['author'])}")
         if d["mtime"] and not d["builtin"]:
             meta.append(f"hochgeladen {d['mtime']:%d.%m.%Y %H:%M}")
-        actions = []
+        actions = [f'<form method="post" action="/admin/design/preview" target="_blank">{csrf}'
+                   f'<input type="hidden" name="id" value="{e(d["id"])}"><button>Vorschau</button></form>']
         if not is_active:
             actions.append(f'<form method="post" action="/admin/design/activate">{csrf}'
                            f'<input type="hidden" name="id" value="{e(d["id"])}"><button class="primary">Aktivieren</button></form>')
@@ -935,10 +1011,12 @@ def dashboard(sess):
     <label>Neues Design als Zip <span class="muted">(max. 25 MB; gleiche Id ersetzt das bestehende)</span>
       <input type="file" name="file" accept=".zip,application/zip" required>
     </label>
-    <label class="check"><input type="checkbox" name="activate" value="1" checked> Gleich aktivieren</label>
+    <label class="check"><input type="checkbox" name="activate" value="1"> Gleich aktivieren <span class="muted">(sonst erst ansehen mit „Vorschau“)</span></label>
     <button class="primary">Hochladen</button>
   </form>
-  <p class="muted small">Wie ein Design-Zip aufgebaut sein muss: <a href="/admin/help/designs" target="_blank" rel="noopener">Anleitung (DESIGNS.md)</a>.
+  <p class="muted small">„Vorschau“ zeigt das Design mit deinen aktuellen Texten und Fotos in einem neuen Tab,
+  nur für dich (angemeldet), der geheime Link bleibt unverändert.
+  Wie ein Design-Zip aufgebaut sein muss: <a href="/admin/help/designs" target="_blank" rel="noopener">Anleitung (DESIGNS.md)</a>.
   Tipp: „Herunterladen“ beim Design „Klassisch“ liefert eine fertige Vorlage.</p>
 </section>
 
@@ -1065,6 +1143,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(HTTPStatus.OK, login_page())
             return self.send(HTTPStatus.OK, dashboard(sess))
 
+        if path == "/admin/_auth":  # nginx auth_request for /admin/preview/
+            ok = is_configured() and self.session() is not None
+            return self.send(HTTPStatus.NO_CONTENT if ok else HTTPStatus.UNAUTHORIZED, b"", "text/plain")
+
         sess = self.session() if is_configured() else None
         if not sess:
             return self.redirect("/admin/")
@@ -1133,6 +1215,7 @@ class Handler(BaseHTTPRequestHandler):
             "/admin/design/upload": self.post_design_upload,
             "/admin/design/activate": self.post_design_activate,
             "/admin/design/delete": self.post_design_delete,
+            "/admin/design/preview": self.post_design_preview,
             "/admin/password": self.post_password,
         }
         handler = routes.get(path)
@@ -1377,7 +1460,7 @@ class Handler(BaseHTTPRequestHandler):
             ok, out = change_and_publish(
                 lambda: write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"DESIGN": did})))
             return self.report(sess, ok, out, f"Design „{did}“ hochgeladen und aktiviert.")
-        sess["flash"].append(("ok", f"Design „{did}“ hochgeladen.", ""))
+        sess["flash"].append(("ok", f"Design „{did}“ hochgeladen. Mit „Vorschau“ ansehen, mit „Aktivieren“ live schalten.", ""))
         self.redirect()
 
     def post_design_activate(self, sess, form):
@@ -1389,19 +1472,42 @@ class Handler(BaseHTTPRequestHandler):
         ok, out = change_and_publish(lambda: write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"DESIGN": did})))
         self.report(sess, ok, out, f"Design „{did}“ ist jetzt aktiv.")
 
+    def post_design_preview(self, sess, form):
+        did = form.get("id")
+        folder = design_dir(did)
+        if not folder or not os.path.isfile(os.path.join(folder, "index.html")):
+            return self.not_found()
+        with STATE_LOCK:
+            ok, out = build_preview(did)
+        if not ok:
+            return self.send(HTTPStatus.INTERNAL_SERVER_ERROR, preview_error_page(did, out))
+        self.redirect(f"/admin/preview/{did}/")
+
     def post_design_delete(self, sess, form):
         did = form.get("id")
         with STATE_LOCK:
             active = parse_env(read_text(SITE_ENV)).get("DESIGN") or "default"
             folder = design_dir(did)
-            if did == "default" or not folder or not os.path.isdir(folder):
-                sess["flash"].append(("error", "Dieses Design kann nicht gelöscht werden.", ""))
+            if is_builtin(did) or not folder or not os.path.isdir(folder):
+                sess["flash"].append(("error", "Eingebaute Designs können nicht gelöscht werden.", ""))
             elif did == active:
                 sess["flash"].append(("error", "Das aktive Design kann nicht gelöscht werden. Erst ein anderes aktivieren.", ""))
             else:
                 shutil.rmtree(folder)
+                remove_preview(did)
                 sess["flash"].append(("ok", f"Design „{did}“ gelöscht.", ""))
         self.redirect()
+
+
+def preview_error_page(did, out):
+    return page("Vorschau fehlgeschlagen", f"""
+<section class="card">
+  <p class="kicker">Vorschau</p>
+  <h1>Vorschau von „{e(did)}“ fehlgeschlagen</h1>
+  <p>Das Design lässt sich mit den aktuellen Einstellungen nicht bauen. Die Live-Seite ist unverändert.</p>
+  <details open><summary>Details</summary><pre>{e(out[-6000:])}</pre></details>
+  <p><a class="button" href="/admin/">Zurück zur Admin-Konsole</a></p>
+</section>""")
 
 
 def password_problem(pw, pw2):
@@ -1418,6 +1524,10 @@ def main():
     os.umask(0o027)
     for d in (STATE_DIR, DESIGNS_DIR, ADMIN_DIR):
         os.makedirs(d, exist_ok=True)
+    try:
+        clean_previews()
+    except OSError:
+        pass
     os.chmod(ADMIN_DIR, 0o700)
     if not os.path.isfile(SITE_ENV):
         log(f"warning: {SITE_ENV} not found; run scripts/install.sh first")

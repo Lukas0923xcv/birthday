@@ -117,13 +117,14 @@ def main():
     tmp = tempfile.mkdtemp(prefix="admin-test-")
     state = os.path.join(tmp, "state")
     web = os.path.join(tmp, "www")
+    preview = os.path.join(tmp, "preview")
     os.makedirs(state)
     shutil.copy(os.path.join(REPO, "site.env.example"), os.path.join(state, "site.env"))
     with open(os.path.join(state, "site.env"), "a") as f:
         f.write('SECRET="TestSecretTestSecret1234"\n')
 
     port = free_port()
-    env = dict(os.environ, STATE_DIR=state, WEB_ROOT=web, BIRTHDAY_ADMIN_LISTEN=f"127.0.0.1:{port}",
+    env = dict(os.environ, STATE_DIR=state, WEB_ROOT=web, PREVIEW_ROOT=preview, BIRTHDAY_ADMIN_LISTEN=f"127.0.0.1:{port}",
                BIRTHDAY_ADMIN_INSECURE_COOKIE="1", TMPDIR=tmp)
     srv = subprocess.Popen([sys.executable, "-I", os.path.join(REPO, "admin", "server.py")], env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -135,7 +136,7 @@ def main():
                 break
             except Exception:
                 time.sleep(0.1)
-        run(base, state, web)
+        run(base, state, web, preview)
     finally:
         srv.send_signal(signal.SIGINT)
         try:
@@ -150,7 +151,7 @@ def main():
     sys.exit(1 if failures else 0)
 
 
-def run(base, state, web):
+def run(base, state, web, preview):
     c = Client(base)
     secret = "TestSecretTestSecret1234"
 
@@ -161,6 +162,8 @@ def run(base, state, web):
     check(re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}", code) is not None, f"setup code generated ({code})")
     st, _, _ = c.get("/admin/design/download/default.zip")
     check(st == 303, "protected pages redirect before setup")
+    st, _, _ = c.get("/admin/_auth")
+    check(st == 401, "preview auth check says 401 before setup")
     st, _, body = c.post("/admin/setup", {"code": "AAAA-BBBB-CCCC", "password": "x" * 12, "password2": "x" * 12})
     check(st == 403 and b"Setup-Code stimmt nicht" in body, "wrong setup code rejected")
     st, _, body = c.post("/admin/setup", {"code": code, "password": "short", "password2": "short"})
@@ -173,6 +176,10 @@ def run(base, state, web):
     check(oct(os.stat(os.path.join(state, "admin", "auth.json")).st_mode)[-3:] == "600", "auth.json is 0600")
     st, html = c.dashboard()
     check(st == 200 and "Speichern &amp; veröffentlichen" in html, "logged in after setup, dashboard shown")
+    st, _, _ = c.get("/admin/_auth")
+    check(st == 204, "preview auth check says 204 with a session")
+    st, _, _ = Client(base).get("/admin/_auth")
+    check(st == 401, "preview auth check says 401 without a session")
     st, _, _ = c.post("/admin/setup", {"code": code, "password": "anders-anders", "password2": "anders-anders"})
     st2, html2 = Client(base).dashboard()
     check("Anmelden" in html2 and "Admin einrichten" not in html2, "setup cannot be repeated (login shown)")
@@ -257,7 +264,8 @@ def run(base, state, web):
     check(rejected(upload(make_zip({"index.html": "x", "../evil.js": "x"})), "Ungültiger Pfad"), "path traversal rejected")
     check(rejected(upload(make_zip({"index.html": "x", "run.sh": "x"})), "Dateityp nicht erlaubt"), "disallowed file type rejected")
     check(rejected(upload(make_zip({"index.html": "x", "mein bild.png": "x"})), "unerlaubten Zeichen"), "space in file name rejected")
-    check(rejected(upload(make_zip({"index.html": "x", "design.json": '{"id": "default"}'})), "reserviert"), "id 'default' reserved")
+    check(rejected(upload(make_zip({"index.html": "x", "design.json": '{"id": "default"}'})), "eingebauten"), "id 'default' reserved")
+    check(rejected(upload(make_zip({"index.html": "x"}), "Sternenhimmel.zip"), "eingebauten"), "built-in id (from zip name) reserved")
     check(rejected(upload(make_zip({"index.html": "<p>__NOPE", "og.svg": "<svg"})), "Testbau"), "design that fails the test build rejected")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
@@ -279,35 +287,60 @@ def run(base, state, web):
                        '<script>alert(1)</script></body></html>'),
         "css/s.css": "body{background:url(https://fonts.example/x.png)}",
         "favicon.svg": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>',
-        "design.json": '{"id": "sternenhimmel", "name": "Sternenhimmel", "description": "Test", "icon_background": "#102040"}',
+        "design.json": '{"id": "eigenes-design", "name": "Eigenes Design", "description": "Test", "icon_background": "#102040"}',
         "__MACOSX/._index.html": "junk",
         ".DS_Store": "junk",
     }, wrap="mein-design")
     fl = upload(good, "whatever.zip")
-    check(any(k == "ok" and "sternenhimmel" in t for k, t in fl), f"valid design uploaded + activated {fl}")
+    check(any(k == "ok" and "eigenes-design" in t for k, t in fl), f"valid design uploaded + activated {fl}")
     check(any(k == "warn" and "Inline-<script>" in t for k, t in fl), "warning for inline script")
     check(any(k == "warn" and "externe" in t for k, t in fl), "warning for external CSS url")
-    check(env_value(state, "DESIGN") == "sternenhimmel", "DESIGN=sternenhimmel in site.env")
+    check(env_value(state, "DESIGN") == "eigenes-design", "DESIGN=eigenes-design in site.env")
     idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
     check("<h1>Hallo Lea &lt;3</h1>" in idx and "css/s.css?v=" in idx, "new design published with placeholders filled")
     check(os.path.exists(os.path.join(web, secret, "css", "s.css")), "subfolders copied")
     check(os.path.exists(os.path.join(web, secret, "apple-touch-icon.png")), "apple-touch-icon rendered from favicon.svg")
     check(not os.path.exists(os.path.join(web, secret, "design.json")), "design.json not published")
-    check(not os.path.exists(os.path.join(state, "designs", "sternenhimmel", "__MACOSX")), "__MACOSX skipped")
+    check(not os.path.exists(os.path.join(state, "designs", "eigenes-design", "__MACOSX")), "__MACOSX skipped")
     st, html = c.dashboard()
-    check("Sternenhimmel" in html and '<span class="badge">aktiv</span>' in html, "design listed as active")
+    check("Eigenes Design" in html and '<span class="badge">aktiv</span>' in html, "design listed as active")
 
-    fl = (c.post("/admin/design/delete", {"csrf": csrf, "id": "sternenhimmel"}), c.flashes(c.dashboard()[1]))[1]
+    fl = (c.post("/admin/design/delete", {"csrf": csrf, "id": "eigenes-design"}), c.flashes(c.dashboard()[1]))[1]
     check(any(k == "error" for k, _ in fl), "active design cannot be deleted")
     c.post("/admin/design/activate", {"csrf": csrf, "id": "default"})
     idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
     check(env_value(state, "DESIGN") == "default" and 'id="envelope"' in idx, "switched back to the default design")
-    c.post("/admin/design/delete", {"csrf": csrf, "id": "sternenhimmel"})
-    check(not os.path.exists(os.path.join(state, "designs", "sternenhimmel")), "inactive design deleted")
+    c.post("/admin/design/delete", {"csrf": csrf, "id": "eigenes-design"})
+    check(not os.path.exists(os.path.join(state, "designs", "eigenes-design")), "inactive design deleted")
     fl = (c.post("/admin/design/delete", {"csrf": csrf, "id": "default"}), c.flashes(c.dashboard()[1]))[1]
     check(any(k == "error" for k, _ in fl) and os.path.isdir(os.path.join(REPO, "site")), "default design cannot be deleted")
     st, _, _ = c.get("/admin/design/download/..%2F..%2Fetc.zip")
     check(st == 404, "download path traversal -> 404")
+
+    print("Built-in designs / preview:")
+    _, html = c.dashboard()
+    for name in ("Klassisch", "Sternenhimmel", "Luftballons"):
+        check(name in html, f"built-in design {name} listed")
+    check(html.count('action="/admin/design/delete"') == 0, "no delete button for built-in designs")
+    for did in ("sternenhimmel", "luftballons", "default"):
+        st, h, _ = c.post("/admin/design/preview", {"csrf": csrf, "id": did})
+        check(st == 303 and h.get("Location") == f"/admin/preview/{did}/", f"preview of {did} built, redirect to /admin/preview/{did}/")
+        pidx = os.path.join(preview, did, "index.html")
+        check(os.path.isfile(pidx) and "Lea &lt;3" in open(pidx, encoding="utf-8").read(), f"preview of {did} has the current texts")
+        check(oct(os.stat(pidx).st_mode)[-3:] == "644" and oct(os.stat(os.path.join(preview, did)).st_mode)[-3:] == "755",
+              f"preview of {did} readable by nginx")
+        check(os.path.isfile(os.path.join(preview, did, "og.png")), f"preview of {did} has og.png")
+    live_before = sorted(os.listdir(web))
+    check(env_value(state, "DESIGN") == "default", "preview does not change the active design")
+    st, _, _ = c.post("/admin/design/preview", {"csrf": csrf, "id": "../../etc"})
+    check(st == 404, "preview of an unknown/invalid id -> 404")
+    st, _, _ = c.post("/admin/design/delete", {"csrf": csrf, "id": "luftballons"})
+    check(os.path.isdir(os.path.join(REPO, "designs", "luftballons")), "built-in design cannot be deleted")
+    c.post("/admin/design/activate", {"csrf": csrf, "id": "luftballons"})
+    idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
+    check(env_value(state, "DESIGN") == "luftballons" and 'id="balloons"' in idx, "built-in Luftballons activated and published")
+    check(sorted(os.listdir(web)) == live_before, "web root still holds only the secret path")
+    c.post("/admin/design/activate", {"csrf": csrf, "id": "default"})
 
     print("Link / domain:")
     c.post("/admin/link", {"csrf": csrf})

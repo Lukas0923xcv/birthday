@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Hier ist was für dich 🎈</title>
+  <meta name="description" content="Bring sie alle zum Platzen.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#fde8dc">
+  <meta name="color-scheme" content="only light">
+
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="de_DE">
+  <meta property="og:title" content="Hier ist was für dich 🎈">
+  <meta property="og:description" content="Bring sie alle zum Platzen.">
+  <meta property="og:url" content="https://__DOMAIN__/__SECRET__/">
+  <meta property="og:image" content="https://__DOMAIN__/__SECRET__/og.png?v=__VERSION__">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Bunte Luftballons auf pastellfarbenem Hintergrund">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://__DOMAIN__/__SECRET__/og.png?v=__VERSION__">
+
+  <link rel="icon" href="favicon.svg?v=__VERSION__" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=__VERSION__">
+  <link rel="preload" href="fonts/nunito-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css?v=__VERSION__">
+  <script src="app.js?v=__VERSION__" defer></script>
+</head>
+<body data-candles="__CANDLES__">
+
+  <main class="stage" id="stage">
+    <p class="kicker" id="greeting">Für dich</p>
+    <h1 class="title">Bring sie alle zum Platzen!</h1>
+    <div class="bunch" id="balloons" role="group" aria-label="Luftballons"></div>
+    <p class="status" id="status" aria-live="polite">Tippe auf jeden Ballon</p>
+    <noscript>
+      <p class="noscript">Alles Gute, __HER_NAME__! 🎉<br>__MESSAGE__<br>– __YOUR_NAME__</p>
+    </noscript>
+  </main>
+
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
+
+  <section class="letter" id="letter" aria-labelledby="letter-title" hidden>
+    <article class="card" id="card" tabindex="-1">
+      <div class="stripe" aria-hidden="true"></div>
+      <p class="kicker">Zum Geburtstag</p>
+      <h2 class="card-title" id="letter-title">Alles Gute, <span class="nowrap">__HER_NAME__!&nbsp;🎉</span></h2>
+      <p class="message">__MESSAGE__</p>
+      __PHOTO__
+      <div class="letter-body">__LETTER__</div>
+      <p class="signature">__SIGNATURE__</p>
+      <div class="ps"__PS_HIDDEN__>
+        <button type="button" class="ps-tab" id="ps-tab" aria-expanded="false" aria-controls="ps-note">P.S. ✉️</button>
+        <div class="ps-note" id="ps-note" hidden><p><span class="ps-label">P.S.</span> __PS__</p></div>
+      </div>
+      <button type="button" class="again" id="again">Neue Ballons 🎈</button>
+    </article>
+  </section>
+</body>
+</html>

@@ -56,6 +56,7 @@ ensure_server_tokens_off
 ensure_service_user
 ensure_setup_code
 fix_state_perms
+ensure_preview_root
 
 # --- Site -------------------------------------------------------------------
 log "Building and deploying the site"
