@@ -7,6 +7,9 @@
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 require_root
+# The config lives in STATE_DIR (/var/lib/birthday) so the admin console can
+# edit it; on the first run it is moved there from the repo.
+migrate_config_to_state
 load_config   # fail early on a bad site.env, before touching the system
 
 if [[ -r /etc/os-release ]]; then
@@ -20,7 +23,7 @@ export DEBIAN_FRONTEND=noninteractive
 # --- Packages ---------------------------------------------------------------
 log "Installing packages"
 apt-get update -q
-apt-get install -y -q sudo nginx ufw unattended-upgrades librsvg2-bin curl imagemagick
+apt-get install -y -q sudo nginx ufw unattended-upgrades librsvg2-bin curl imagemagick python3
 
 # --- Unattended upgrades ----------------------------------------------------
 log "Enabling unattended-upgrades"
@@ -49,9 +52,15 @@ install_nginx_conf "$REPO_DIR/deploy/nginx/birthday" /etc/nginx/sites-available/
 ln -sfn /etc/nginx/sites-available/birthday /etc/nginx/sites-enabled/birthday
 ensure_server_tokens_off
 
+# --- Service user and state ------------------------------------------------
+ensure_service_user
+ensure_setup_code
+fix_state_perms
+
 # --- Site -------------------------------------------------------------------
 log "Building and deploying the site"
 deploy_site
+fix_state_perms   # ensure_secret may have touched site.env
 
 # --- Firewall ---------------------------------------------------------------
 FIREWALL_OK=1
@@ -64,7 +73,12 @@ fi
 # --- Start ------------------------------------------------------------------
 log "Testing and reloading nginx"
 nginx_reload
+
+# --- Admin console ----------------------------------------------------------
+install_admin_service
+
 check_title
+print_admin_info
 
 if [[ $FIREWALL_OK -ne 1 ]]; then
   die "Site is up, but NEITHER ufw NOR nftables could be configured. Fix the firewall (see README) before exposing this container."

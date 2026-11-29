@@ -15,8 +15,8 @@ server {
     charset utf-8;
     charset_types text/css application/javascript image/svg+xml;
 
-    # Only GET and HEAD.
-    if ($request_method !~ ^(GET|HEAD)$) {
+    # Only GET and HEAD (POST only for /admin/, see the map in conf.d).
+    if ($birthday_bad_method) {
         return 405;
     }
 
@@ -33,7 +33,7 @@ server {
 
     # Security headers. Kept at server level only: no location below uses
     # add_header, so they are inherited everywhere (including error pages).
-    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "no-referrer" always;
     add_header Permissions-Policy "microphone=(), camera=(), geolocation=(), payment=(), usb=()" always;
@@ -52,6 +52,40 @@ server {
         deny all;
         access_log off;
         log_not_found off;
+    }
+
+    # Admin console: a small Python service (birthday-admin.service) on
+    # 127.0.0.1:8081, password protected. ^~ so no regex location below
+    # applies. add_header here replaces the server-level headers, so the full
+    # set is repeated (the console needs form-action 'self').
+    location = /admin {
+        return 301 /admin/;
+    }
+    location ^~ /admin/ {
+        limit_req zone=birthday_admin burst=30 nodelay;
+        client_max_body_size 30m;
+        client_body_timeout 120s;
+        expires off;
+
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Connection "";
+        proxy_request_buffering on;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        proxy_intercept_errors off;
+        proxy_hide_header Cache-Control;
+
+        add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Permissions-Policy "microphone=(), camera=(), geolocation=(), payment=(), usb=()" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
     }
 
     # The page only lives under /<SECRET>/ (see site.env). The bare domain

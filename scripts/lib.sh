@@ -5,11 +5,21 @@
 set -Eeuo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SITE_SRC="$REPO_DIR/site"
-SITE_ENV="${SITE_ENV:-$REPO_DIR/site.env}"
-LETTER_FILE="${LETTER_FILE:-$(dirname "$SITE_ENV")/letter.txt}"
-CONFIG_DIR="$(dirname "$SITE_ENV")"
+# Built-in design ("default"). Uploaded designs live in $CONFIG_DIR/designs/<id>/.
+DEFAULT_DESIGN_DIR="$REPO_DIR/site"
+# On an installed server the config (site.env, letter.txt, photo, signature,
+# designs, admin password) lives in STATE_DIR, owned by the service user, so the
+# admin console can change it. Without STATE_DIR (local preview) the repo is used.
+STATE_DIR="${STATE_DIR:-/var/lib/birthday}"
+if [[ -z "${SITE_ENV:-}" ]]; then
+  if [[ -f "$STATE_DIR/site.env" ]]; then SITE_ENV="$STATE_DIR/site.env"; else SITE_ENV="$REPO_DIR/site.env"; fi
+fi
+CONFIG_DIR="$(cd "$(dirname "$SITE_ENV")" && pwd -P)"
+LETTER_FILE="${LETTER_FILE:-$CONFIG_DIR/letter.txt}"
 WEB_ROOT="${WEB_ROOT:-/var/www/birthday}"
+SERVICE_USER="${SERVICE_USER:-birthday}"
+# SITE_SRC (the design folder that gets built) is set by resolve_design.
+SITE_SRC=""
 
 NPM_IP=""   # set from site.env by load_config
 
@@ -26,7 +36,7 @@ has_systemd() { [[ -d /run/systemd/system ]]; }
 # Parse site.env without executing it. Accepts KEY=value, KEY="value", KEY='value'.
 load_config() {
   [[ -f "$SITE_ENV" ]] || die "Config not found: $SITE_ENV (copy site.env.example to site.env and edit it)."
-  HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS="" SECRET="" PHOTO_CAPTION="" NPM_IP=""
+  HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS="" SECRET="" PHOTO_CAPTION="" NPM_IP="" DESIGN=""
   local line key val n=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
@@ -41,7 +51,7 @@ load_config() {
       val="${val:1:${#val}-2}"
     fi
     case "$key" in
-      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP) printf -v "$key" '%s' "$val" ;;
+      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN) printf -v "$key" '%s' "$val" ;;
       *) warn "$SITE_ENV:$n: unknown key $key (ignored)" ;;
     esac
   done < "$SITE_ENV"
@@ -61,6 +71,30 @@ load_config() {
     || die "DOMAIN must be a bare host name like birthday.example.com (no https://, no path), got '$DOMAIN'"
   valid_ipv4 "$NPM_IP" \
     || die "NPM_IP must be the IPv4 address of Nginx Proxy Manager, e.g. 192.168.50.10 (got '$NPM_IP')"
+  DESIGN="${DESIGN:-default}"
+  [[ "$DESIGN" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] \
+    || die "DESIGN must be a design id like 'default' or 'sternenhimmel' (got '$DESIGN')"
+}
+
+# Pick the design folder to build: BIRTHDAY_DESIGN_DIR (for testing a design
+# locally), else DESIGN from site.env ("default" = site/ in the repo).
+resolve_design() {
+  if [[ -n "${BIRTHDAY_DESIGN_DIR:-}" ]]; then
+    SITE_SRC="$(cd "$BIRTHDAY_DESIGN_DIR" && pwd -P)" || die "BIRTHDAY_DESIGN_DIR not found: $BIRTHDAY_DESIGN_DIR"
+  elif [[ "$DESIGN" == "default" ]]; then
+    SITE_SRC="$DEFAULT_DESIGN_DIR"
+  else
+    SITE_SRC="$CONFIG_DIR/designs/$DESIGN"
+    [[ -d "$SITE_SRC" ]] || die "Design '$DESIGN' not found in $CONFIG_DIR/designs/ (set DESIGN=\"default\" in $SITE_ENV)"
+  fi
+  [[ -f "$SITE_SRC/index.html" ]] || die "Design $SITE_SRC has no index.html"
+  # Background for the iOS home-screen icon (transparent corners turn black there).
+  ICON_BG="#ffffff"
+  if [[ -f "$SITE_SRC/design.json" ]]; then
+    local bg
+    bg="$(grep -oE '"icon_background"[[:space:]]*:[[:space:]]*"#[0-9A-Fa-f]{6}"' "$SITE_SRC/design.json" | grep -oE '#[0-9A-Fa-f]{6}' | head -n1 || true)"
+    [[ -n "$bg" ]] && ICON_BG="$bg"
+  fi
 }
 
 valid_ipv4() {
@@ -117,24 +151,34 @@ s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNA
 PERL
 
 # build_site OUT_DIR  -> writes the finished site into OUT_DIR, sets VERSION.
+# Builds the active design (see resolve_design): every file of the design is
+# copied, placeholders are filled in index.html only, og.svg/favicon.svg are
+# rendered to og.png/apple-touch-icon.png unless the design ships PNGs itself.
 build_site() {
   local out="$1"
   command -v rsvg-convert >/dev/null || die "rsvg-convert not found (apt install librsvg2-bin)."
   command -v perl >/dev/null || die "perl not found."
   load_config
-
-  local f
-  for f in index.html style.css app.js favicon.svg og.svg flower.svg; do
-    [[ -f "$SITE_SRC/$f" ]] || die "Missing $SITE_SRC/$f"
-  done
-  compgen -G "$SITE_SRC/fonts/*.woff2" >/dev/null || die "Missing fonts in $SITE_SRC/fonts"
+  resolve_design
+  log "Design: $DESIGN ($SITE_SRC)"
 
   ensure_secret
+
+  # Photos/signatures copied into the repo after the config moved to STATE_DIR are not used.
+  local f
+  if [[ "$CONFIG_DIR" != "$REPO_DIR" ]]; then
+    for f in "$REPO_DIR"/photo.* "$REPO_DIR"/signature.*; do
+      [[ -f "$f" ]] && warn "Ignoring $f: photos and signatures belong in $CONFIG_DIR (or upload them in the admin console)."
+    done
+    if [[ -f "$REPO_DIR/letter.txt" && ! -L "$REPO_DIR/letter.txt" ]]; then
+      warn "Ignoring $REPO_DIR/letter.txt: the letter in use is $LETTER_FILE (or edit it in the admin console)."
+    fi
+  fi
 
   # Optional photo: photo.jpg/.jpeg/.png/.webp next to site.env. It is rotated
   # upright, scaled to at most 1400 px and stripped of ALL metadata (EXIF incl.
   # GPS location) before it is published.
-  local photo_src=""
+  local photo_src="" ext
   for ext in jpg jpeg png webp; do
     if [[ -f "$CONFIG_DIR/photo.$ext" ]]; then photo_src="$CONFIG_DIR/photo.$ext"; break; fi
   done
@@ -144,7 +188,7 @@ build_site() {
   fi
 
   # Optional handwritten signature: signature.png/.jpg/.jpeg/.webp next to site.env.
-  local sig_src="" sig_name="" ext
+  local sig_src="" sig_name=""
   for ext in png jpg jpeg webp; do
     if [[ -f "$CONFIG_DIR/signature.$ext" ]]; then sig_src="$CONFIG_DIR/signature.$ext"; sig_name="signature.$ext"; break; fi
   done
@@ -153,12 +197,12 @@ build_site() {
     log "Using handwritten signature $sig_src"
   fi
 
-  # Version = UTC timestamp + short hash of sources and config.
+  # Version = UTC timestamp + short hash of design files and config.
   # Changes on every install/update, so browsers always fetch the matching app.js/style.css.
   local hash
   hash="$(
-    { cat "$SITE_SRC"/index.html "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/og.svg "$SITE_SRC"/favicon.svg "$SITE_SRC"/flower.svg "$SITE_SRC"/fonts/*.woff2
-      printf '%s\0' "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN" "$PS"
+    { (cd "$SITE_SRC" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r cat)
+      printf '%s\0' "$DESIGN" "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN" "$PS"
       if [[ -f "$LETTER_FILE" ]]; then cat "$LETTER_FILE"; fi
       if [[ -n "$sig_src" ]]; then cat "$sig_src"; fi
       if [[ -n "$photo_src" ]]; then cat "$photo_src"; fi
@@ -168,7 +212,10 @@ build_site() {
 
   rm -rf "$out"
   mkdir -p "$out"
-  cp "$SITE_SRC"/style.css "$SITE_SRC"/app.js "$SITE_SRC"/favicon.svg "$SITE_SRC"/og.svg "$SITE_SRC"/flower.svg "$out"/
+  # All design files except index.html (filled in below), design.json and
+  # docs. Regular files only: symlinks are never followed or copied.
+  (cd "$SITE_SRC" && find . -type f ! -path './index.html' ! -path './design.json' ! -name '*.md' ! -name '.*' -print0 \
+    | tar --null -T - -cf -) | tar -C "$out" --no-same-owner -xf -
   if [[ -n "$sig_src" ]]; then cp "$sig_src" "$out/$sig_name"; fi
   local photo_size=""
   if [[ -n "$photo_src" ]]; then
@@ -176,8 +223,6 @@ build_site() {
       || die "Could not process $photo_src"
     photo_size="$("$IM" "$out/photo.jpg" -format '%w %h' info:)"
   fi
-  mkdir -p "$out/fonts"
-  cp "$SITE_SRC"/fonts/*.woff2 "$out/fonts/"
 
   local letter=""
   if [[ -f "$LETTER_FILE" ]]; then
@@ -194,33 +239,56 @@ build_site() {
     die "Placeholder left in index.html after substitution."
   fi
 
-  rsvg-convert -w 1200 -h 630 -o "$out/og.png" "$SITE_SRC/og.svg"
-  # iOS draws transparent corners black, so give the icon a solid background.
-  rsvg-convert -w 180 -h 180 -b '#d3dece' -o "$out/apple-touch-icon.png" "$SITE_SRC/favicon.svg"
+  if [[ -f "$SITE_SRC/og.svg" && ! -f "$SITE_SRC/og.png" ]]; then
+    rsvg-convert -w 1200 -h 630 -o "$out/og.png" "$SITE_SRC/og.svg" || die "Could not render og.svg"
+  fi
+  if [[ -f "$SITE_SRC/favicon.svg" && ! -f "$SITE_SRC/apple-touch-icon.png" ]]; then
+    # iOS draws transparent corners black, so give the icon a solid background.
+    rsvg-convert -w 180 -h 180 -b "$ICON_BG" -o "$out/apple-touch-icon.png" "$SITE_SRC/favicon.svg" \
+      || die "Could not render favicon.svg"
+  fi
 }
 
-# deploy_site -> build and atomically swap into $WEB_ROOT (root:root, 644/755).
+# deploy_site -> build and swap into $WEB_ROOT/$SECRET (644/755).
+# Works as root (install.sh, update-site.sh) and as the service user (admin
+# console via publish.sh). Only one deploy runs at a time (lock on CONFIG_DIR).
 deploy_site() {
-  local new old
+  local staging
+  exec 9<"$CONFIG_DIR"
+  flock -w 180 9 || die "Another deploy is still running."
   BUILD_TMP="$(mktemp -d)"
   trap 'rm -rf "${BUILD_TMP:-}"' EXIT
   build_site "$BUILD_TMP/site"
 
-  new="${WEB_ROOT}.new"
-  old="${WEB_ROOT}.old"
-  rm -rf "$new" "$old"
-  mkdir -p "$(dirname "$WEB_ROOT")"
-  # The site lives only under /<SECRET>/; the web root itself stays empty (404).
-  mkdir -p "$new"
-  cp -r "$BUILD_TMP/site" "$new/$SECRET"
-  chown -R root:root "$new"
-  find "$new" -type d -exec chmod 755 {} +
-  find "$new" -type f -exec chmod 644 {} +
+  mkdir -p "$WEB_ROOT"
+  # Staging lives inside WEB_ROOT (same filesystem, so the swap is a rename).
+  # Its name starts with a dot, which nginx never serves.
+  staging="$WEB_ROOT/.staging-$$"
+  rm -rf "$staging"
+  cp -r "$BUILD_TMP/site" "$staging"
+  find "$staging" -type d -exec chmod 755 {} +
+  find "$staging" -type f -exec chmod 644 {} +
 
-  if [[ -d "$WEB_ROOT" ]]; then mv "$WEB_ROOT" "$old"; fi
-  mv "$new" "$WEB_ROOT"
-  rm -rf "$old"
+  # The site lives only under /<SECRET>/; the web root itself stays empty (404).
+  if [[ -d "$WEB_ROOT/$SECRET" ]] && mv -T --exchange "$staging" "$WEB_ROOT/$SECRET" 2>/dev/null; then
+    rm -rf "$staging"                       # now holds the previous version
+  else
+    rm -rf "$WEB_ROOT/$SECRET"
+    mv -T "$staging" "$WEB_ROOT/$SECRET"
+  fi
+  # Remove everything else (old secret paths after a new link, leftovers).
+  find "$WEB_ROOT" -mindepth 1 -maxdepth 1 ! -name "$SECRET" -exec rm -rf {} +
+  chmod 755 "$WEB_ROOT"
+  if [[ $EUID -eq 0 ]]; then
+    if id "$SERVICE_USER" >/dev/null 2>&1; then
+      chown -R "$SERVICE_USER:$SERVICE_USER" "$WEB_ROOT"
+    else
+      chown -R root:root "$WEB_ROOT"
+    fi
+  fi
   log "Site deployed to $WEB_ROOT/$SECRET (version $VERSION)"
+  # Release the lock, so processes started later (e.g. nginx) do not inherit it.
+  exec 9<&-
 }
 
 # Make sure nginx.conf contains exactly one active "server_tokens off;".
@@ -282,6 +350,144 @@ imagemagick_cmd() {
     if command -v "$c" >/dev/null 2>&1; then echo "$c"; return 0; fi
   done
   return 1
+}
+
+# ---------------------------------------------------------------------------
+# Admin console: service user, state directory, setup code, systemd unit.
+# ---------------------------------------------------------------------------
+
+ADMIN_URL_LOCAL="http://127.0.0.1:8081/admin/"
+
+ensure_service_user() {
+  if ! id "$SERVICE_USER" >/dev/null 2>&1; then
+    log "Creating system user $SERVICE_USER"
+    useradd --system --user-group --home-dir "$STATE_DIR" --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
+  fi
+}
+
+# Move the config from the repo (/opt/birthday/site.env, letter.txt, photo.*,
+# signature.*) to STATE_DIR once. site.env and letter.txt in the repo become
+# symlinks, so "nano /opt/birthday/site.env" keeps working.
+migrate_config_to_state() {
+  mkdir -p "$STATE_DIR/designs" "$STATE_DIR/admin"
+  if [[ ! -f "$STATE_DIR/site.env" ]]; then
+    [[ -f "$REPO_DIR/site.env" ]] || die "Config not found: $REPO_DIR/site.env (copy site.env.example to site.env and edit it)."
+    log "Moving the config to $STATE_DIR (the admin console edits it there)"
+    cp "$REPO_DIR/site.env" "$STATE_DIR/site.env"
+    ln -sfn "$STATE_DIR/site.env" "$REPO_DIR/site.env"
+    if [[ -f "$REPO_DIR/letter.txt" && ! -L "$REPO_DIR/letter.txt" ]]; then
+      cp "$REPO_DIR/letter.txt" "$STATE_DIR/letter.txt"
+      ln -sfn "$STATE_DIR/letter.txt" "$REPO_DIR/letter.txt"
+    fi
+    local f
+    for f in "$REPO_DIR"/photo.* "$REPO_DIR"/signature.*; do
+      [[ -f "$f" && ! -L "$f" ]] && mv "$f" "$STATE_DIR/"
+    done
+  elif [[ -f "$REPO_DIR/site.env" && ! -L "$REPO_DIR/site.env" ]]; then
+    warn "$REPO_DIR/site.env is ignored: the config in use is $STATE_DIR/site.env"
+  fi
+  SITE_ENV="$STATE_DIR/site.env"
+  CONFIG_DIR="$STATE_DIR"
+  LETTER_FILE="$STATE_DIR/letter.txt"
+}
+
+fix_state_perms() {
+  id "$SERVICE_USER" >/dev/null 2>&1 || return 0
+  chown -R "$SERVICE_USER:$SERVICE_USER" "$STATE_DIR"
+  chmod 750 "$STATE_DIR"
+  chmod 700 "$STATE_DIR/admin"
+  find "$STATE_DIR" -mindepth 1 -maxdepth 1 -type f -exec chmod 640 {} +
+}
+
+admin_configured() { [[ -f "$STATE_DIR/admin/auth.json" ]]; }
+
+# One-time code needed to set the admin password on the first visit.
+ensure_setup_code() {
+  local f="$STATE_DIR/admin/setup-code" raw=""
+  admin_configured && return 0
+  [[ -s "$f" ]] && return 0
+  mkdir -p "$STATE_DIR/admin"
+  while [[ ${#raw} -lt 12 ]]; do
+    raw+="$(head -c 256 /dev/urandom | LC_ALL=C tr -dc 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789')"
+  done
+  printf '%s-%s-%s\n' "${raw:0:4}" "${raw:4:4}" "${raw:8:4}" > "$f"
+  chmod 600 "$f"
+  if id "$SERVICE_USER" >/dev/null 2>&1; then chown "$SERVICE_USER:$SERVICE_USER" "$f" "$STATE_DIR/admin"; fi
+}
+
+print_admin_info() {
+  local domain
+  domain="$(sed -nE 's/^[[:space:]]*DOMAIN[[:space:]]*=[[:space:]]*["'"'"']?([^"'"'"']*)["'"'"']?[[:space:]]*$/\1/p' "$SITE_ENV" 2>/dev/null | tail -n1)"
+  printf '  \033[1mAdmin-Konsole:\033[0m         https://%s/admin/\n' "${domain:-DOMAIN}"
+  if ! admin_configured && [[ -s "$STATE_DIR/admin/setup-code" ]]; then
+    printf '  \033[1mSetup-Code:\033[0m            %s   (einmalig, für die erste Anmeldung)\n' "$(cat "$STATE_DIR/admin/setup-code")"
+  fi
+  printf '\n'
+}
+
+admin_responds() {
+  local code _
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$ADMIN_URL_LOCAL" || true)"
+    [[ "$code" == "200" ]] && return 0
+    sleep 1
+  done
+  return 1
+}
+
+install_admin_service() {
+  local unit=/etc/systemd/system/birthday-admin.service compat=/etc/systemd/system/birthday-admin.service.d/lxc-compat.conf
+  if ! has_systemd; then
+    warn "No systemd: the admin console is not started. Start it by hand as $SERVICE_USER: STATE_DIR=$STATE_DIR python3 $REPO_DIR/admin/server.py"
+    return 0
+  fi
+  if ! runuser -u "$SERVICE_USER" -- test -r "$REPO_DIR/admin/server.py"; then
+    warn "$SERVICE_USER cannot read $REPO_DIR (clone the repo to /opt/birthday). Admin console not started."
+    return 0
+  fi
+  log "Installing and starting birthday-admin.service"
+  sed "s#__REPO_DIR__#$REPO_DIR#g" "$REPO_DIR/deploy/systemd/birthday-admin.service" > "$unit.tmp"
+  chmod 644 "$unit.tmp" && mv "$unit.tmp" "$unit"
+  systemctl daemon-reload
+  systemctl enable birthday-admin >/dev/null 2>&1 || true
+  systemctl restart birthday-admin || true
+  if admin_responds; then
+    log "Admin console running"
+    return 0
+  fi
+  # Some LXC setups cannot create the namespaces the sandboxing needs.
+  if [[ ! -f "$compat" ]]; then
+    warn "birthday-admin did not start with full sandboxing; retrying with a reduced set (LXC)"
+    mkdir -p "$(dirname "$compat")"
+    cat > "$compat" <<'UNIT'
+# Written by install.sh: this container cannot set up the mount namespaces
+# needed by the sandboxing options below. NoNewPrivileges etc. stay on.
+[Service]
+ProtectSystem=no
+ProtectHome=no
+PrivateTmp=no
+PrivateDevices=no
+ProtectKernelTunables=no
+ProtectKernelModules=no
+ProtectControlGroups=no
+ReadWritePaths=
+UNIT
+    systemctl daemon-reload
+    systemctl restart birthday-admin || true
+    if admin_responds; then
+      log "Admin console running (reduced sandboxing)"
+      return 0
+    fi
+  fi
+  warn "Admin console is not responding. Check: journalctl -u birthday-admin -n 50"
+}
+
+remove_admin_service() {
+  if has_systemd; then
+    systemctl disable --now birthday-admin >/dev/null 2>&1 || true
+    rm -rf /etc/systemd/system/birthday-admin.service /etc/systemd/system/birthday-admin.service.d
+    systemctl daemon-reload || true
+  fi
 }
 
 # ---------------------------------------------------------------------------

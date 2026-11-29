@@ -22,7 +22,10 @@ Nginx Proxy Manager.
 - **Geheimer Link:** die Seite liegt nur unter `https://DOMAIN/<SECRET>/` (24 zufällige
   Zeichen); die nackte Domain liefert 404. Kein Login, sie öffnet einfach den Link.
 - Namen, Nachricht, Kerzenzahl und Domain stehen **nicht** im Repo, sondern in
-  `site.env` (gitignored). Die Skripte setzen sie beim Installieren ein.
+  `site.env` (auf dem Server unter `/var/lib/birthday/`). Die Skripte setzen sie beim Bauen ein.
+- **Admin-Konsole** unter `https://DOMAIN/admin/` (Passwort, beim ersten Besuch festgelegt):
+  alle Texte, Kerzen, Brief, P.S., Foto, Unterschrift, Domain und geheimen Link ändern,
+  und **neue Designs als Zip hochladen** und umschalten. Aufbau der Zips: [DESIGNS.md](DESIGNS.md).
 
 > **Privat oder öffentlich?** Im Repo sind keine Secrets und kein persönlicher
 > Text. Öffentlich geht also, aber dann kann sie die Überraschung vorher hier
@@ -31,21 +34,42 @@ Nginx Proxy Manager.
 ## Aufbau
 
 ```
-site/                 index.html, style.css, app.js, favicon.svg, og.svg (mit Platzhaltern), fonts/
+site/                 eingebautes Design „Klassisch“: index.html (mit Platzhaltern), style.css, app.js, design.json, fonts/ …
+admin/                Admin-Konsole (server.py, nur Python-Standardbibliothek; static/admin.css)
+DESIGNS.md            Anleitung: wie ein Design-Zip aufgebaut sein muss
 licenses/             Lizenzen der Schriften (OFL 1.1)
 site.env.example      Vorlage für site.env
 letter.txt.example    Vorlage für den optionalen langen Brief (letter.txt)
-deploy/nginx/         birthday-http.conf (conf.d) und birthday (Site)
+deploy/nginx/         birthday-http.conf (conf.d) und birthday (Site, inkl. /admin/ → 127.0.0.1:8081)
+deploy/systemd/       birthday-admin.service
 deploy/pct-create.md  Beispiel: Container 999 anlegen
 scripts/install.sh    komplettes Setup (idempotent)
 scripts/update-site.sh Seite neu bauen und kopieren (neue Cache-Version)
 scripts/teardown.sh   alles wieder abbauen
+scripts/publish.sh    bauen + veröffentlichen ohne root (nutzt die Admin-Konsole)
+scripts/admin-reset.sh Admin-Passwort vergessen: neuen Setup-Code erzeugen
 scripts/build.sh      nur bauen, nichts installieren (lokale Vorschau)
 tests/smoke.cjs       Headless-Browsertest (Playwright)
+tests/admin_test.py   End-to-End-Test der Admin-Konsole
 ```
 
 Internet → pfSense (GeoIP: nur CH/AT/DE) → NPM (`NPM_IP` in `site.env`, HTTPS, Wildcard-Zertifikat,
-HSTS) → Container `:80` (nginx, nur HTTP, nur von NPM erreichbar).
+HSTS) → Container `:80` (nginx, nur HTTP, nur von NPM erreichbar). `/admin/` leitet nginx an die
+Admin-Konsole auf `127.0.0.1:8081` weiter (läuft als eigener Benutzer `birthday`, nicht als root).
+
+**Wo liegt was im Container?**
+
+| Pfad | Inhalt |
+|---|---|
+| `/opt/birthday` | das Repo (Code, eingebautes Design) |
+| `/var/lib/birthday/site.env` | Einstellungen (`/opt/birthday/site.env` ist ein Symlink darauf) |
+| `/var/lib/birthday/letter.txt`, `photo.*`, `signature.*` | Brief, Foto, Unterschrift |
+| `/var/lib/birthday/designs/<id>/` | hochgeladene Designs |
+| `/var/lib/birthday/admin/` | Passwort-Hash, Setup-Code |
+| `/var/www/birthday/<SECRET>/` | die fertig gebaute Seite |
+
+Beim ersten `install.sh` werden `site.env`, `letter.txt`, `photo.*` und `signature.*` aus
+`/opt/birthday` automatisch nach `/var/lib/birthday` verschoben.
 
 ## 1. Container anlegen
 
@@ -87,6 +111,8 @@ Die Werte werden HTML-escaped. `site.env` wird nicht ausgeführt, nur gelesen.
 Optional in `site.env`: `PS="…"`, ein kurzes P.S. unter der Unterschrift, das sich
 beim Antippen aufklappt.
 
+Alles ausser `NPM_IP` lässt sich später bequem in der Admin-Konsole ändern (siehe 3a).
+
 ### Geheimer Link
 
 Beim ersten `install.sh` wird ein zufälliger `SECRET` erzeugt und in `site.env`
@@ -96,50 +122,51 @@ gespeichert. Am Ende jedes Installs/Updates steht der fertige Link:
 Link zum Verschicken:  https://DOMAIN/k7Qm2xV9pLr4tWn8zYb3abcd/
 ```
 
-Später nochmal anzeigen: `grep SECRET /opt/birthday/site.env`. Wer den Link hat,
+Später nochmal anzeigen: in der Admin-Konsole ganz oben, oder `grep '^SECRET=' /var/lib/birthday/site.env`. Wer den Link hat,
 sieht die Seite. Wird er weitergegeben, `SECRET` in `site.env` ändern (oder die
-Zeile löschen, dann wird ein neuer erzeugt) und `./scripts/update-site.sh`; der alte
-Link ist dann tot.
+Zeile löschen, dann wird ein neuer erzeugt) und `./scripts/update-site.sh`, oder in der
+Admin-Konsole *Neuen Link erzeugen*. Der alte Link ist dann tot.
 
 ### Foto (optional)
 
-`photo.jpg` (oder `.png`/`.webp`) neben `site.env` legen, gitignored. Beim Bauen
+Am einfachsten in der Admin-Konsole hochladen. Oder `photo.jpg` (oder `.png`/`.webp`) nach
+`/var/lib/birthday/` legen. Beim Bauen
 wird es aufgerichtet, auf max. 1400 px verkleinert und **alle Metadaten (EXIF inkl.
 GPS-Ort, Kameramodell) werden entfernt**. Es erscheint als Polaroid im Brief unter
 deiner Nachricht; Beschriftung optional mit `PHOTO_CAPTION="…"` in `site.env`.
 iPhone-Fotos vorher als JPG exportieren (HEIC geht nicht).
 
 ```bash
-scp photo.jpg root@<container-ip>:/opt/birthday/ && ssh root@<container-ip> /opt/birthday/scripts/update-site.sh
+scp photo.jpg root@<container-ip>:/var/lib/birthday/ && ssh root@<container-ip> /opt/birthday/scripts/update-site.sh
 ```
 
 ### Handgeschriebene Unterschrift (optional)
 
 Unterschreib auf weissem Papier, fotografiere es (gutes Licht, gerade von oben),
-schneide es eng zu und lege es als `signature.png` (oder `.jpg`/`.webp`, max. 3 MB)
-neben `site.env`. Es ist gitignored. Die Seite macht daraus „Tinte“ auf dem Brief:
+schneide es eng zu und lade es in der Admin-Konsole hoch, oder lege es als `signature.png`
+(oder `.jpg`/`.webp`, max. 3 MB) nach `/var/lib/birthday/`. Die Seite macht daraus „Tinte“ auf dem Brief:
 Graustufen, mehr Kontrast, und das Weiss verschwindet. Ohne Datei steht dein Name in
 Schreibschrift da.
 
 ```bash
 # vom eigenen Rechner aus, z. B.:
-scp signature.jpg root@<container-ip>:/opt/birthday/ && ssh root@<container-ip> /opt/birthday/scripts/update-site.sh
+scp signature.jpg root@<container-ip>:/var/lib/birthday/ && ssh root@<container-ip> /opt/birthday/scripts/update-site.sh
 ```
 
 ### letter.txt (optional)
 
-Ein längerer Text im Brief, unter deiner `MESSAGE`. Neben `site.env` ablegen
-(gitignored), Vorlage: `letter.txt.example`. Leerzeile = neuer Absatz. Deine
+Ein längerer Text im Brief, unter deiner `MESSAGE`. Am einfachsten im Feld *Langer Brief*
+der Admin-Konsole, oder als `/var/lib/birthday/letter.txt`. Vorlage: `letter.txt.example`. Leerzeile = neuer Absatz. Deine
 Unterschrift steht automatisch darunter. Ohne `letter.txt` enthält der Brief nur
 Gruss, `MESSAGE` und Unterschrift.
 
 ```bash
-cd /opt/birthday && cp letter.txt.example letter.txt && nano letter.txt && ./scripts/update-site.sh
+cp /opt/birthday/letter.txt.example /var/lib/birthday/letter.txt && nano /var/lib/birthday/letter.txt && /opt/birthday/scripts/update-site.sh
 ```
 
 ### Was install.sh macht
 
-1. Installiert `sudo nginx ufw unattended-upgrades librsvg2-bin curl` und aktiviert
+1. Installiert `sudo nginx ufw unattended-upgrades librsvg2-bin curl imagemagick python3` und aktiviert
    unattended-upgrades ohne Rückfragen.
 2. Entfernt `sites-enabled/default` und installiert `conf.d/birthday-http.conf` und
    `sites-available/birthday` (plus Symlink). Sorgt dafür, dass in `nginx.conf`
@@ -154,6 +181,9 @@ cd /opt/birthday && cp letter.txt.example letter.txt && nano letter.txt && ./scr
    `nftables` mit denselben Regeln eingerichtet (`/etc/nftables.conf`, ein
    Backup des Originals liegt daneben).
 5. `nginx -t`, reload, enable, und zum Schluss ein `curl`-Check auf den `<title>`.
+6. Legt den Systembenutzer `birthday` an, verschiebt die Konfiguration nach `/var/lib/birthday`,
+   installiert und startet `birthday-admin.service` (gehärtet: darf nur `/var/lib/birthday` und
+   `/var/www/birthday` schreiben) und gibt Admin-URL und **Setup-Code** aus.
 
 Das Skript kann beliebig oft laufen.
 
@@ -178,6 +208,51 @@ Die Security-Header (CSP usw.) setzt nginx im Container, HSTS setzt NPM.
 > funktioniert trotzdem. iMessage und Signal erzeugen die Vorschau auf dem
 > Gerät und klappen.
 
+## 3a. Admin-Konsole
+
+Am Ende von `install.sh` steht:
+
+```
+  Admin-Konsole:         https://DOMAIN/admin/
+  Setup-Code:            K7QM-2XV9-PLR4   (einmalig, für die erste Anmeldung)
+```
+
+1. `https://DOMAIN/admin/` öffnen (der Proxy Host aus Abschnitt 3 reicht, nichts extra einrichten).
+2. **Erste Anmeldung:** Setup-Code eingeben und dein Passwort festlegen (mind. 10 Zeichen).
+   Der Code verhindert, dass jemand, der `/admin/` zufällig zuerst findet, das Passwort setzt.
+   Er gilt nur einmal. Später nochmal anzeigen: `cat /var/lib/birthday/admin/setup-code`.
+3. Danach mit dem Passwort anmelden.
+
+In der Konsole: Texte, Kerzen, langer Brief, P.S., Foto (+ Bildunterschrift), Unterschrift, Domain,
+neuer geheimer Link, Designs hochladen/aktivieren/herunterladen/löschen, Passwort ändern. Jede
+Änderung wird sofort gebaut und veröffentlicht. Schlägt der Bau fehl, bleibt alles beim Alten
+und die Fehlermeldung wird angezeigt.
+
+**Designs:** Wie ein Zip aufgebaut sein muss, steht in [DESIGNS.md](DESIGNS.md) (auch in der
+Konsole verlinkt). Am schnellsten: das Design „Klassisch“ herunterladen, als Vorlage ändern,
+wieder hochladen. Hochgeladene Designs werden geprüft und testweise gebaut, bevor sie live gehen.
+
+**Passwort vergessen:**
+
+```bash
+/opt/birthday/scripts/admin-reset.sh
+```
+
+Das löscht das Passwort, meldet alle ab und zeigt einen neuen Setup-Code.
+
+**Sicherheit:** Passwort als scrypt-Hash, Sitzungs-Cookie `HttpOnly`/`Secure`/`SameSite=Strict`,
+CSRF-Token auf jedem Formular, nach 5 Fehlversuchen 15 Minuten Sperre pro IP. Wer die Konsole
+zusätzlich abschotten will: in NPM eine *Custom Location* `/admin/` mit Access List (z. B. nur
+dein Heimnetz/VPN) anlegen, oder bei Cloudflare eine Access-Regel für `/admin/*`.
+
+> Mit Cloudflare davor sieht die Konsole als Client-IP die von Cloudflare. Die
+> Fehlversuchssperre gilt dann pro Cloudflare-Knoten, nicht pro Besucher.
+
+`NPM_IP` steuert Firewall und nginx und ist deshalb nur im Container änderbar:
+`nano /var/lib/birthday/site.env` und danach `/opt/birthday/scripts/install.sh`.
+
+Logs der Konsole: `journalctl -u birthday-admin -n 50`.
+
 ## 4. Testen
 
 - [ ] `https://DOMAIN/` (ohne Geheimnis) → 404
@@ -200,6 +275,8 @@ Die Security-Header (CSP usw.) setzt nginx im Container, HSTS setzt NPM.
 - [ ] Vom LAN aus direkt `http://<Container-IP>/` → **keine Verbindung** (nur NPM darf auf Port 80)
 - [ ] Link in einem Chat schicken: Vorschau mit Bild „Etwas Kleines für dich“ (siehe GeoIP-Hinweis)
 - [ ] Browser-Konsole: keine Fehler, keine CSP-Verletzungen
+- [ ] `https://DOMAIN/admin/` zeigt „Admin einrichten“, mit Setup-Code Passwort festlegen
+- [ ] In der Konsole Kerzenzahl ändern, speichern: der geheime Link zeigt die neue Zahl
 
 Automatischer Test (lokal oder im Container, wenn Node und Playwright da sind):
 
@@ -212,21 +289,26 @@ Blume, Unterschrift, P.S. und Wunschkerze prüfen, zweimal nochmal anzünden, da
 Tastatur und reduced motion. Er schlägt fehl bei
 Konsolenfehlern, CSP-Verletzungen oder externen Requests.
 
-## 5. Später ändern
-
-`site.env` im Container bearbeiten und neu ausrollen:
+Test der Admin-Konsole (lokal; braucht `rsvg-convert`, ImageMagick, perl):
 
 ```bash
-cd /opt/birthday && nano site.env && ./scripts/update-site.sh
+python3 tests/admin_test.py
+```
+
+## 5. Später ändern
+
+Am einfachsten in der Admin-Konsole. Oder `site.env` im Container bearbeiten und neu ausrollen:
+
+```bash
+nano /var/lib/birthday/site.env && /opt/birthday/scripts/update-site.sh
 ```
 
 Jedes Update bekommt eine neue Cache-Version (`?v=<Zeit>-<Hash>`). `index.html`
 wird immer revalidiert (`Cache-Control: no-cache`), also holt jeder Browser sofort
 das passende `app.js`/`style.css`, nie eine alte Kombination.
 
-Code-Änderungen: `git pull` und danach `./scripts/update-site.sh`. Bei
-Änderungen an den nginx-Dateien stattdessen `./scripts/install.sh` (schadet nie,
-ist idempotent):
+Code-Änderungen: `git pull` und danach `./scripts/install.sh`. Das schadet nie (idempotent),
+übernimmt nginx-Änderungen und startet die Admin-Konsole mit dem neuen Code neu:
 
 ```bash
 cd /opt/birthday && git pull && ./scripts/install.sh
@@ -238,8 +320,10 @@ cd /opt/birthday && git pull && ./scripts/install.sh
 cd /opt/birthday && ./scripts/teardown.sh
 ```
 
-Das stoppt und deaktiviert nginx, löscht `/var/www/birthday` und die nginx-Configs
-und entfernt die Firewall-Regel für Port 80 (SSH und deny-in bleiben). Danach den
+Das stoppt und deaktiviert nginx und die Admin-Konsole, löscht `/var/www/birthday`, die
+nginx-Configs und den systemd-Dienst und entfernt die Firewall-Regel für Port 80 (SSH und
+deny-in bleiben). `/var/lib/birthday` (Einstellungen, Uploads, Designs, Passwort) bleibt;
+löschen mit `rm -rf /var/lib/birthday && userdel birthday`. Danach den
 Proxy Host in NPM deaktivieren oder löschen. Oder gleich den ganzen Container
 entsorgen: `pct stop 999 && pct destroy 999`.
 
@@ -250,4 +334,5 @@ cp site.env.example site.env && ./scripts/build.sh && python3 -m http.server -d 
 # dann http://localhost:8000/ öffnen
 ```
 
-(braucht `rsvg-convert`; ohne die nginx-Header, also nur zum Anschauen)
+(braucht `rsvg-convert`; ohne die nginx-Header, also nur zum Anschauen). Ein anderes Design
+lokal bauen: `BIRTHDAY_DESIGN_DIR=/pfad/zum/design ./scripts/build.sh`.

@@ -14,6 +14,9 @@ elif [[ -f /run/nginx.pid ]]; then
   nginx -s stop 2>/dev/null || true
 fi
 
+log "Stopping and removing the admin console"
+remove_admin_service
+
 log "Removing site and nginx configs"
 rm -rf "$WEB_ROOT" "${WEB_ROOT}.new" "${WEB_ROOT}.old"
 rm -f /etc/nginx/sites-enabled/birthday /etc/nginx/sites-available/birthday /etc/nginx/conf.d/birthday-http.conf
@@ -22,3 +25,4 @@ log "Removing firewall rule"
 remove_firewall_rule
 
 log "Done. Remember to disable or delete the proxy host in Nginx Proxy Manager."
+log "Kept: config, uploads, designs and admin password in $STATE_DIR (delete with: rm -rf $STATE_DIR; userdel $SERVICE_USER)"
