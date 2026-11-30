@@ -41,7 +41,7 @@ has_systemd() { [[ -d /run/systemd/system ]]; }
 load_config() {
   [[ -f "$SITE_ENV" ]] || die "Config not found: $SITE_ENV (copy site.env.example to site.env and edit it)."
   HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS="" SECRET="" PHOTO_CAPTION="" NPM_IP="" DESIGN=""
-  CAKE_STYLE="" PALETTE="" PALETTE_SCOPE="" HIDE_DECOR="" CUSTOM_COLORS="" CAKE_CUSTOM=""
+  CAKE_STYLE="" PALETTE="" PALETTE_SCOPE="" HIDE_DECOR="" CUSTOM_COLORS="" CAKE_CUSTOM="" PAGE_LANG=""
   local line key val n=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
@@ -56,7 +56,7 @@ load_config() {
       val="${val:1:${#val}-2}"
     fi
     case "$key" in
-      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN|CAKE_STYLE|PALETTE|PALETTE_SCOPE|HIDE_DECOR|CUSTOM_COLORS|CAKE_CUSTOM) printf -v "$key" '%s' "$val" ;;
+      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN|CAKE_STYLE|PALETTE|PALETTE_SCOPE|HIDE_DECOR|CUSTOM_COLORS|CAKE_CUSTOM|PAGE_LANG) printf -v "$key" '%s' "$val" ;;
       *) warn "$SITE_ENV:$n: unknown key $key (ignored)" ;;
     esac
   done < "$SITE_ENV"
@@ -92,6 +92,9 @@ load_config() {
     || die "CUSTOM_COLORS must look like 'top=#aabbcc;bg=#112233' (got '$CUSTOM_COLORS')"
   # A cake painted in the admin's editor ($CONFIG_DIR/cakes/<id>.json), or empty.
   [[ "$CAKE_CUSTOM" =~ ^([a-z0-9][a-z0-9-]{0,39})?$ ]] || die "CAKE_CUSTOM must be a cake id like 'mias-torte' (got '$CAKE_CUSTOM')"
+  # Language of the page texts (designs with texts.json: "de" or "en").
+  PAGE_LANG="${PAGE_LANG:-de}"
+  [[ "$PAGE_LANG" =~ ^[a-z]{2}$ ]] || die "PAGE_LANG must be a language code like 'de' or 'en' (got '$PAGE_LANG')"
 }
 
 # Pick the design folder to build: BIRTHDAY_DESIGN_DIR (for testing a design
@@ -138,6 +141,7 @@ sub esc {
   my $s = shift;
   $s =~ s/&/&amp;/g; $s =~ s/</&lt;/g; $s =~ s/>/&gt;/g;
   $s =~ s/"/&quot;/g; $s =~ s/'/&#39;/g;
+  $s =~ s/__/_&#95;/g;   # user text can never look like a __PLACEHOLDER__
   return $s;
 }
 BEGIN {
@@ -169,6 +173,47 @@ BEGIN {
 }
 s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|HIDE_DECOR|CUSTOM_COLORS|PHOTO)__/$v{$1}/g;
 PERL
+
+# Python program that fills the page texts of designs with texts.json:
+#   __T_<ID>__ in index.html (HTML-escaped, "\n" -> <br>), __LANG__, and
+#   texts.js (window.BDAY_TEXTS) for the design's JavaScript.
+#   {name} / {from} in a text become HER_NAME / YOUR_NAME.
+read -r -d '' TEXTS_PY <<'PYTHON' || true
+import html, json, os, re, sys
+spec_path, page_path, js_path, over_path, lang = sys.argv[1:6]
+with open(spec_path, encoding="utf-8") as f:
+    spec = json.load(f)
+over = {}
+if over_path and os.path.isfile(over_path) and not os.path.islink(over_path):
+    try:
+        with open(over_path, encoding="utf-8", errors="replace") as f:
+            over = json.load(f)
+    except ValueError:
+        print(f"[warn] {over_path} is not valid JSON, using the default texts", file=sys.stderr)
+    if not isinstance(over, dict):
+        over = {}
+langs = spec.get("languages") or ["de"]
+if lang not in langs:
+    lang = langs[0]
+her, you = os.environ.get("B_HER_NAME", ""), os.environ.get("B_YOUR_NAME", "")
+vals = {}
+for t in spec.get("texts", []):
+    tid = t["id"]
+    v = over.get(tid)
+    if not isinstance(v, str) or not v.strip():
+        v = t.get(lang) or t.get(langs[0]) or ""
+    vals[tid] = v.replace("{name}", her).replace("{from}", you)
+def esc(s):
+    return html.escape(s, quote=True).replace("__", "_&#95;").replace("\n", "<br>")
+with open(page_path, encoding="utf-8") as f:
+    page = f.read()
+page = re.sub(r"__T_([A-Z0-9_]+)__", lambda m: esc(vals[m.group(1).lower()]) if m.group(1).lower() in vals else m.group(0), page)
+page = page.replace("__LANG__", html.escape(lang))
+with open(page_path, "w", encoding="utf-8") as f:
+    f.write(page)
+with open(js_path, "w", encoding="utf-8") as f:
+    f.write("window.BDAY_TEXTS = " + json.dumps(vals, ensure_ascii=True) + ";\n")
+PYTHON
 
 # build_site OUT_DIR  -> writes the finished site into OUT_DIR, sets VERSION.
 # Builds the active design (see resolve_design): every file of the design is
@@ -227,6 +272,17 @@ build_site() {
     log "Using painted cake $CAKE_CUSTOM"
   fi
 
+  # Page texts (designs with texts.json): defaults per language, overrides
+  # from the admin in $CONFIG_DIR/texts/<design>.json (BIRTHDAY_TEXTS_FILE: unsaved, for previews).
+  local texts_file=""
+  if [[ -f "$SITE_SRC/texts.json" ]]; then
+    command -v python3 >/dev/null || die "python3 is needed to build designs with texts.json (apt install python3)."
+    local texts_id
+    if [[ "$SITE_SRC" == "$DEFAULT_DESIGN_DIR" ]]; then texts_id="default"; else texts_id="$(basename "$SITE_SRC")"; fi
+    texts_file="${BIRTHDAY_TEXTS_FILE:-$CONFIG_DIR/texts/$texts_id.json}"
+    if [[ -L "$texts_file" || ! -f "$texts_file" ]]; then texts_file=""; fi
+  fi
+
   # Version = UTC timestamp + short hash of design files and config.
   # Changes on every install/update, so browsers always fetch the matching app.js/style.css.
   local hash
@@ -237,6 +293,8 @@ build_site() {
       if [[ -n "$sig_src" ]]; then cat "$sig_src"; fi
       if [[ -n "$photo_src" ]]; then cat "$photo_src"; fi
       if [[ -n "$custom_file" ]]; then cat "$custom_file"; fi
+      if [[ -n "$texts_file" ]]; then cat "$texts_file"; fi
+      printf '%s\0' "$PAGE_LANG"
       printf '%s\0' "$SECRET" "$PHOTO_CAPTION"; } | sha256sum | cut -c1-8
   )"
   VERSION="$(date -u +%Y%m%d%H%M%S)-$hash"
@@ -268,8 +326,14 @@ build_site() {
   B_HIDE_DECOR="$HIDE_DECOR" B_CUSTOM_COLORS="$CUSTOM_COLORS" \
     perl -pe "$SUBST_PERL" "$SITE_SRC/index.html" > "$out/index.html"
 
-  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|HIDE_DECOR|CUSTOM_COLORS|PHOTO)__' "$out/index.html"; then
-    die "Placeholder left in index.html after substitution."
+  if [[ -f "$SITE_SRC/texts.json" ]]; then
+    B_HER_NAME="$HER_NAME" B_YOUR_NAME="$YOUR_NAME" python3 -I -c "$TEXTS_PY" \
+      "$SITE_SRC/texts.json" "$out/index.html" "$out/texts.js" "$texts_file" "$PAGE_LANG" \
+      || die "Could not fill in the page texts ($SITE_SRC/texts.json)."
+  fi
+
+  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|HIDE_DECOR|CUSTOM_COLORS|PHOTO|LANG|T_[A-Z0-9_]+)__' "$out/index.html"; then
+    die "Placeholder left in index.html after substitution: $(grep -oE '__[A-Z0-9_]+__' "$out/index.html" | sort -u | tr '\n' ' ')"
   fi
 
   # Design options (cake styles, palettes …): options.json -> options.js for the page.
