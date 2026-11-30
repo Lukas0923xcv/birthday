@@ -118,6 +118,10 @@ Alle Werte sind HTML-escaped, du musst nichts selbst escapen.
 | `__HIDE_DECOR__` | ausgeschaltete Deko, z. B. `flowers,confetti` (sonst leer) | z. B. `<html data-hide="__HIDE_DECOR__">` |
 | `__CUSTOM_COLORS__` | eigene Farben, z. B. `top=#1d3557;bg=#fde2e4` (sonst leer) | z. B. `<html data-colors="__CUSTOM_COLORS__">` |
 
+Designs mit `options.json` bekommen ausserdem `custom.js`: `window.BDAY_CUSTOM = {…};` mit der im
+Torten-Editor gemalten Torte, die gerade live ist (Grundlage, Farben pro Teil, Seitenfarben, Sticker,
+Text, Pinselstriche), sonst `window.BDAY_CUSTOM = null;`. `site/cake.js` zeigt, wie man sie zeichnet.
+
 Die letzten fünf kommen aus dem Bereich *Torte & Farben* der Admin-Konsole. Eigene Designs
 dürfen sie ignorieren oder für eigene Varianten nutzen.
 

@@ -20,8 +20,10 @@
   const CAKE_STYLE = ROOT.dataset.cake;
   const PALETTE = ROOT.dataset.palette;
   const OWN_COLORS = ROOT.dataset.colors || '';
-  const HIDE = CAKE.parseHide(ROOT.dataset.hide);
-  const CONFETTI_COLORS = CAKE.palette(PALETTE, OWN_COLORS).confetti;
+  // A cake painted in the admin's editor (custom.js), if one is live.
+  const CUSTOM = window.BDAY_CUSTOM && typeof window.BDAY_CUSTOM === 'object' ? window.BDAY_CUSTOM : null;
+  const HIDE = CUSTOM ? new Set(Array.isArray(CUSTOM.hide) ? CUSTOM.hide : []) : CAKE.parseHide(ROOT.dataset.hide);
+  const CONFETTI_COLORS = CUSTOM ? CAKE.palette(CUSTOM.palette, CUSTOM.page).confetti : CAKE.palette(PALETTE, OWN_COLORS).confetti;
   const CONFETTI_MS = 3000;
   const CONFETTI_AFTER_LAST_MS = 350; // pause after the last flame, then confetti starts
   const ENVELOPE_AFTER_CONFETTI_MS = 600; // envelope arrives this long after the confetti starts
@@ -73,7 +75,7 @@
   // ---------------------------------------------------------------- drawing
 
   function buildCake() {
-    const { svg, candles: drawn, top: TOP } = CAKE.draw({ style: CAKE_STYLE, palette: PALETTE, candles: CANDLES, colors: OWN_COLORS, hide: HIDE });
+    const { svg, candles: drawn, top: TOP } = CAKE.draw({ style: CAKE_STYLE, palette: PALETTE, candles: CANDLES, colors: OWN_COLORS, hide: HIDE, custom: CUSTOM });
     svg.setAttribute('role', 'group');
     svg.setAttribute('aria-label', `Geburtstagstorte mit ${CANDLES} Kerze${CANDLES === 1 ? '' : 'n'}`);
     const layout = drawn;

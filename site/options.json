@@ -1007,5 +1007,127 @@
    "name": "Teller",
    "from": "cake.plate"
   }
- ]
+ ],
+ "fonts": [
+  {
+   "id": "script",
+   "name": "Schreibschrift",
+   "family": "Dancing Script",
+   "weight": 500,
+   "fallback": "cursive"
+  },
+  {
+   "id": "elegant",
+   "name": "Elegant kursiv",
+   "family": "Cormorant Garamond",
+   "weight": 500,
+   "style": "italic",
+   "fallback": "serif"
+  },
+  {
+   "id": "serif",
+   "name": "Klassisch",
+   "family": "Cormorant Garamond",
+   "weight": 600,
+   "fallback": "serif"
+  },
+  {
+   "id": "rund",
+   "name": "Rund",
+   "family": "Nunito",
+   "weight": 600,
+   "fallback": "sans-serif"
+  }
+ ],
+ "stickers": [
+  {
+   "id": "heart",
+   "name": "Herz",
+   "color": "#e05a7a"
+  },
+  {
+   "id": "star",
+   "name": "Stern",
+   "color": "#f3c94c"
+  },
+  {
+   "id": "sparkle",
+   "name": "Funkeln",
+   "color": "#f6d77a"
+  },
+  {
+   "id": "rose",
+   "name": "Rose",
+   "color": "#e6879a"
+  },
+  {
+   "id": "strawberry",
+   "name": "Erdbeere",
+   "color": "#e0384f"
+  },
+  {
+   "id": "cherry",
+   "name": "Kirschen",
+   "color": "#c81e3a"
+  },
+  {
+   "id": "macaron",
+   "name": "Macaron",
+   "color": "#b9a6ec"
+  },
+  {
+   "id": "butterfly",
+   "name": "Schmetterling",
+   "color": "#8ab6f9"
+  },
+  {
+   "id": "crown",
+   "name": "Krone",
+   "color": "#e3b341"
+  },
+  {
+   "id": "balloon",
+   "name": "Ballon",
+   "color": "#f28b82"
+  },
+  {
+   "id": "bunting",
+   "name": "Wimpel",
+   "color": "#f4a7b9"
+  },
+  {
+   "id": "leaf",
+   "name": "Blatt",
+   "color": "#8fa588"
+  }
+ ],
+ "parts": {
+  "tier1": "Etage 1 (unten)",
+  "tier2": "Etage 2",
+  "tier3": "Etage 3",
+  "drip": "Guss",
+  "plate": "Teller",
+  "band": "Goldband",
+  "ribbon": "Band & Schleife",
+  "goldleaf": "Blattgold",
+  "pearls": "Perlen",
+  "rosettes": "Sahnetupfen",
+  "dots": "Tupfen",
+  "stripes": "Streifen",
+  "berries": "Beeren",
+  "leaves": "Blätter",
+  "flowers": "Blumen",
+  "sprinkles": "Streusel",
+  "candles": "Kerzen",
+  "sponge": "Biskuit",
+  "filling": "Füllung",
+  "cream": "Creme oben"
+ },
+ "pageParts": {
+  "bg": "Hintergrund",
+  "ink": "Schrift",
+  "accent": "Siegel & Linien",
+  "envelope": "Umschlag",
+  "paper": "Briefpapier"
+ }
 }
