@@ -1,0 +1,50 @@
+{
+  "languages": ["de", "en"],
+  "texts": [
+    {"id": "page_title", "group": "Seite & Link-Vorschau", "label": "Titel (Browser-Tab und Link-Vorschau)", "de": "Etwas Kleines für dich 🎂", "en": "A little something for you 🎂"},
+    {"id": "page_description", "group": "Seite & Link-Vorschau", "label": "Beschreibung in der Link-Vorschau", "de": "Wünsch dir was.", "en": "Make a wish."},
+    {"id": "og_image_alt", "group": "Seite & Link-Vorschau", "label": "Beschreibung des Vorschaubilds", "de": "Eine Geburtstagstorte mit Kerzen auf salbeigrünem Hintergrund", "en": "A birthday cake with candles on a sage-green background", "hint": "Für Screenreader in Link-Vorschauen"},
+    {"id": "og_locale", "group": "Seite & Link-Vorschau", "label": "Sprachcode der Link-Vorschau", "de": "de_DE", "en": "en_GB", "hint": "Technisch (og:locale), z. B. de_DE, de_CH oder en_GB"},
+
+    {"id": "greeting", "group": "Begrüssung", "label": "Zeile über dem Titel (ohne JavaScript)", "de": "Für dich", "en": "For you"},
+    {"id": "greeting_morning", "group": "Begrüssung", "label": "Gruss am Morgen (5–11 Uhr)", "de": "Guten Morgen", "en": "Good morning"},
+    {"id": "greeting_day", "group": "Begrüssung", "label": "Gruss am Tag (11–17 Uhr)", "de": "Schönen Tag", "en": "Good afternoon"},
+    {"id": "greeting_evening", "group": "Begrüssung", "label": "Gruss am Abend (17–22 Uhr)", "de": "Schönen Abend", "en": "Good evening"},
+    {"id": "greeting_night", "group": "Begrüssung", "label": "Gruss in der Nacht (22–5 Uhr)", "de": "Gute Nacht", "en": "Hello, night owl"},
+    {"id": "greeting_suffix", "group": "Begrüssung", "label": "Zusatz hinter dem Gruss", "de": "· für dich", "en": "· just for you", "hint": "Folgt nach einem Leerzeichen auf den Gruss: „Guten Morgen · für dich“"},
+
+    {"id": "title", "group": "Torte", "label": "Überschrift über der Torte", "de": "Wünsch dir etwas.", "en": "Make a wish.", "multiline": true},
+    {"id": "status_start", "group": "Torte", "label": "Hinweis am Anfang", "de": "Tippe auf jede Flamme", "en": "Tap each flame"},
+    {"id": "status_left_many", "group": "Torte", "label": "Hinweis: mehrere Kerzen übrig", "de": "Noch {n} Kerzen", "en": "{n} candles left", "hint": "{n} = Anzahl"},
+    {"id": "status_left_one", "group": "Torte", "label": "Hinweis: eine Kerze übrig", "de": "Noch 1 Kerze", "en": "1 candle left"},
+    {"id": "status_done", "group": "Torte", "label": "Hinweis: alle Kerzen aus", "de": "Alle Kerzen sind aus", "en": "All the candles are out"},
+    {"id": "cake_aria_many", "group": "Torte", "label": "Screenreader: Torte mit mehreren Kerzen", "de": "Geburtstagstorte mit {n} Kerzen", "en": "Birthday cake with {n} candles", "hint": "{n} = Anzahl Kerzen"},
+    {"id": "cake_aria_one", "group": "Torte", "label": "Screenreader: Torte mit einer Kerze", "de": "Geburtstagstorte mit 1 Kerze", "en": "Birthday cake with 1 candle"},
+    {"id": "candle_aria", "group": "Torte", "label": "Screenreader: Kerze auspusten", "de": "Kerze {nr} von {n} auspusten", "en": "Blow out candle {nr} of {n}", "hint": "{nr} = Nummer der Kerze, {n} = Anzahl Kerzen"},
+    {"id": "candle_out_aria", "group": "Torte", "label": "Screenreader: Kerze ist aus", "de": "Kerze {nr} ist aus", "en": "Candle {nr} is out", "hint": "{nr} = Nummer der Kerze"},
+
+    {"id": "envelope_to", "group": "Umschlag", "label": "Aufschrift", "de": "Für {name}", "en": "For {name}", "hint": "{name} = ihr Name"},
+    {"id": "envelope_hint", "group": "Umschlag", "label": "Hinweis unter dem Umschlag", "de": "Tippe, um ihn zu öffnen", "en": "Tap to open"},
+    {"id": "envelope_aria", "group": "Umschlag", "label": "Screenreader: Umschlag öffnen", "de": "Umschlag für {name} öffnen", "en": "Open the envelope for {name}", "hint": "{name} = ihr Name"},
+
+    {"id": "letter_kicker", "group": "Brief", "label": "Zeile über der Überschrift", "de": "Zum Geburtstag", "en": "It's your day"},
+    {"id": "letter_title", "group": "Brief", "label": "Überschrift vor ihrem Namen", "de": "Alles Gute,", "en": "Happy birthday,"},
+    {"id": "letter_title_end", "group": "Brief", "label": "Überschrift nach ihrem Namen", "de": "!\u00a0🎉", "en": "!\u00a0🎉", "hint": "Steht direkt hinter dem Namen und bricht nicht um"},
+    {"id": "photo_alt", "group": "Brief", "label": "Screenreader: Foto", "de": "Foto", "en": "Photo"},
+    {"id": "ps_tab", "group": "Brief", "label": "P.S.-Knopf", "de": "P.S.", "en": "P.S."},
+    {"id": "ps_label", "group": "Brief", "label": "P.S. vor dem Text", "de": "P.S.", "en": "P.S."},
+    {"id": "wish_open", "group": "Brief", "label": "Knopf: Wunschkerze", "de": "Eine Kerze für deinen Wunsch", "en": "A candle for your wish"},
+    {"id": "again", "group": "Brief", "label": "Knopf: nochmal anzünden", "de": "Nochmal anzünden", "en": "Light them again"},
+
+    {"id": "wish_kicker", "group": "Wunschkerze", "label": "Zeile über der Frage", "de": "Ein Wunsch", "en": "A wish"},
+    {"id": "wish_title", "group": "Wunschkerze", "label": "Frage", "de": "Was wünschst du dir?", "en": "What do you wish for?", "multiline": true},
+    {"id": "wish_label", "group": "Wunschkerze", "label": "Text über dem Eingabefeld", "de": "Schreib ihn auf – er bleibt hier, niemand liest ihn.", "en": "Write it down – it stays right here, and no one will read it.", "multiline": true},
+    {"id": "wish_placeholder", "group": "Wunschkerze", "label": "Platzhalter im Eingabefeld", "de": "Ich wünsche mir …", "en": "I wish…"},
+    {"id": "wish_candle_aria", "group": "Wunschkerze", "label": "Screenreader: Kerze auspusten", "de": "Kerze auspusten", "en": "Blow out the candle"},
+    {"id": "wish_hint", "group": "Wunschkerze", "label": "Hinweis unter der Kerze", "de": "Dann puste die Kerze aus.", "en": "Then blow out the candle."},
+    {"id": "wish_done", "group": "Wunschkerze", "label": "Nach dem Auspusten", "de": "Möge er in Erfüllung gehen.", "en": "May it come true."},
+    {"id": "wish_back", "group": "Wunschkerze", "label": "Knopf: zurück zum Brief", "de": "Zurück zum Brief", "en": "Back to the letter"},
+
+    {"id": "noscript", "group": "Ohne JavaScript", "label": "Gruss über deiner Nachricht", "de": "Alles Gute, {name}! 🎉", "en": "Happy birthday, {name}! 🎉", "hint": "{name} = ihr Name. Nur zu sehen, wenn JavaScript ausgeschaltet ist."}
+  ]
+}

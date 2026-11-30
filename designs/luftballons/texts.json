@@ -1,0 +1,36 @@
+{
+  "languages": ["de", "en"],
+  "texts": [
+    {"id": "page_title", "group": "Seite & Link-Vorschau", "label": "Titel (Browser-Tab und Link-Vorschau)", "de": "Hier ist was für dich 🎈", "en": "Here's something for you 🎈"},
+    {"id": "page_description", "group": "Seite & Link-Vorschau", "label": "Beschreibung in der Link-Vorschau", "de": "Bring sie alle zum Platzen.", "en": "Pop them all."},
+    {"id": "og_image_alt", "group": "Seite & Link-Vorschau", "label": "Beschreibung des Vorschaubilds", "de": "Bunte Luftballons auf pastellfarbenem Hintergrund", "en": "Colourful balloons on a pastel background", "hint": "Für Screenreader in Link-Vorschauen"},
+    {"id": "og_locale", "group": "Seite & Link-Vorschau", "label": "Sprachcode der Link-Vorschau", "de": "de_DE", "en": "en_GB", "hint": "Technisch (og:locale), z. B. de_DE, de_CH oder en_GB"},
+
+    {"id": "greeting", "group": "Begrüssung", "label": "Zeile über dem Titel (ohne JavaScript)", "de": "Für dich", "en": "For you"},
+    {"id": "greeting_morning", "group": "Begrüssung", "label": "Gruss am Morgen (5–11 Uhr)", "de": "Guten Morgen", "en": "Good morning"},
+    {"id": "greeting_day", "group": "Begrüssung", "label": "Gruss am Tag (11–18 Uhr)", "de": "Schönen Tag", "en": "Good afternoon"},
+    {"id": "greeting_evening", "group": "Begrüssung", "label": "Gruss am Abend (18–22 Uhr)", "de": "Schönen Abend", "en": "Good evening"},
+    {"id": "greeting_night", "group": "Begrüssung", "label": "Gruss in der Nacht (22–5 Uhr)", "de": "Gute Nacht", "en": "Hello, night owl"},
+    {"id": "greeting_suffix", "group": "Begrüssung", "label": "Zusatz hinter dem Gruss", "de": "· für dich", "en": "· just for you", "hint": "Folgt nach einem Leerzeichen auf den Gruss: „Guten Morgen · für dich“"},
+
+    {"id": "title", "group": "Ballons", "label": "Überschrift über den Ballons", "de": "Bring sie alle zum Platzen!", "en": "Pop them all!", "multiline": true},
+    {"id": "status_start", "group": "Ballons", "label": "Hinweis am Anfang (mehrere Ballons)", "de": "Tippe auf jeden Ballon", "en": "Tap each balloon"},
+    {"id": "status_start_one", "group": "Ballons", "label": "Hinweis am Anfang (ein Ballon)", "de": "Tippe auf den Ballon", "en": "Tap the balloon"},
+    {"id": "status_left_many", "group": "Ballons", "label": "Hinweis: mehrere Ballons übrig", "de": "Noch {n} Ballons", "en": "{n} balloons left", "hint": "{n} = Anzahl"},
+    {"id": "status_left_one", "group": "Ballons", "label": "Hinweis: ein Ballon übrig", "de": "Noch einer!", "en": "Just one more!"},
+    {"id": "status_done", "group": "Ballons", "label": "Hinweis: alle Ballons geplatzt", "de": "Geschafft! 🎉", "en": "You did it! 🎉"},
+    {"id": "balloons_aria", "group": "Ballons", "label": "Screenreader: Ballon-Strauss", "de": "Luftballons", "en": "Balloons"},
+    {"id": "balloon_aria", "group": "Ballons", "label": "Screenreader: Ballon", "de": "Ballon {nr} von {n}", "en": "Balloon {nr} of {n}", "hint": "{nr} = Nummer des Ballons, {n} = Anzahl Ballons"},
+    {"id": "balloon_popped_aria", "group": "Ballons", "label": "Screenreader: Ballon geplatzt", "de": "Geplatzt", "en": "Popped"},
+
+    {"id": "letter_kicker", "group": "Brief", "label": "Zeile über der Überschrift", "de": "Zum Geburtstag", "en": "It's your day"},
+    {"id": "letter_title", "group": "Brief", "label": "Überschrift vor ihrem Namen", "de": "Alles Gute,", "en": "Happy birthday,"},
+    {"id": "letter_title_end", "group": "Brief", "label": "Überschrift nach ihrem Namen", "de": "!\u00a0🎉", "en": "!\u00a0🎉", "hint": "Steht direkt hinter dem Namen und bricht nicht um"},
+    {"id": "photo_alt", "group": "Brief", "label": "Screenreader: Foto", "de": "Foto", "en": "Photo"},
+    {"id": "ps_tab", "group": "Brief", "label": "P.S.-Knopf", "de": "P.S. ✉️", "en": "P.S. ✉️"},
+    {"id": "ps_label", "group": "Brief", "label": "P.S. vor dem Text", "de": "P.S.", "en": "P.S."},
+    {"id": "again", "group": "Brief", "label": "Knopf: neue Ballons", "de": "Neue Ballons 🎈", "en": "More balloons 🎈"},
+
+    {"id": "noscript", "group": "Ohne JavaScript", "label": "Gruss über deiner Nachricht", "de": "Alles Gute, {name}! 🎉", "en": "Happy birthday, {name}! 🎉", "hint": "{name} = ihr Name. Nur zu sehen, wenn JavaScript ausgeschaltet ist."}
+  ]
+}

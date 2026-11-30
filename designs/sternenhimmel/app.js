@@ -3,6 +3,13 @@
 // Sternenhimmel: tap every wish star (one per candle), then the letter rises.
 (() => {
   const NS = 'http://www.w3.org/2000/svg';
+
+  // Page texts in the page's language (texts.js, built from texts.json and the
+  // admin's changes). The German defaults below are only a fallback.
+  const TX = window.BDAY_TEXTS && typeof window.BDAY_TEXTS === 'object' ? window.BDAY_TEXTS : {};
+  const T = (id, fallback, vars) => String(typeof TX[id] === 'string' && TX[id] ? TX[id] : fallback)
+    .replace(/\{(\w+)\}/g, (m, k) => (vars && Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
+
   const STAR_PATH = 'M12 1.5l2.6 7.2 7.6.3-6 4.7 2.1 7.3L12 16.8 5.7 21l2.1-7.3-6-4.7 7.6-.3z';
   const count = Math.min(15, Math.max(1, Number.parseInt(document.body.dataset.candles, 10) || 5));
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -17,7 +24,13 @@
 
   // Greeting by time of day.
   const h = new Date().getHours();
-  greeting.textContent = `${h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Schönen Tag' : h < 22 ? 'Schönen Abend' : 'Gute Nacht'} · für dich`;
+  const night = T('greeting_night', 'Gute Nacht');
+  const hello = h < 5 ? night : h < 11 ? T('greeting_morning', 'Guten Morgen') : h < 18 ? T('greeting_day', 'Schönen Tag') : h < 22 ? T('greeting_evening', 'Schönen Abend') : night;
+  greeting.textContent = `${hello} ${T('greeting_suffix', '· für dich')}`;
+
+  // The build writes alt="Foto" on the letter's photo: use the page's language.
+  const photo = card.querySelector('.photo img');
+  if (photo) photo.alt = T('photo_alt', 'Foto');
 
   // Seeded random, so the sky looks the same on every visit.
   let seed = 20250 + count;
@@ -84,7 +97,7 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'wish-star';
-      b.setAttribute('aria-label', `Stern ${i + 1} von ${count}`);
+      b.setAttribute('aria-label', T('star_aria', 'Stern {nr} von {n}', { nr: i + 1, n: count }));
       b.style.setProperty('--x', `${p.x}%`);
       b.style.setProperty('--y', `${p.y}%`);
       b.style.setProperty('--size', `${28 + Math.round(rnd() * 14)}px`);
@@ -106,10 +119,10 @@
   }
 
   function updateStatus() {
-    if (left === count) status.textContent = count === 1 ? 'Tippe auf den Stern' : 'Tippe auf jeden Stern';
-    else if (left > 1) status.textContent = `Noch ${left} Sterne`;
-    else if (left === 1) status.textContent = 'Noch ein Stern';
-    else status.textContent = 'Alle Wünsche sind unterwegs ✨';
+    if (left === count) status.textContent = count === 1 ? T('status_start_one', 'Tippe auf den Stern') : T('status_start', 'Tippe auf jeden Stern');
+    else if (left > 1) status.textContent = T('status_left_many', 'Noch {n} Sterne', { n: left });
+    else if (left === 1) status.textContent = T('status_left_one', 'Noch ein Stern', { n: left });
+    else status.textContent = T('status_done', 'Alle Wünsche sind unterwegs ✨');
   }
 
   function meteor() {
@@ -127,7 +140,7 @@
     if (b.classList.contains('gone')) return;
     b.classList.add('gone');
     b.setAttribute('aria-disabled', 'true');
-    b.setAttribute('aria-label', 'Wunsch ist unterwegs');
+    b.setAttribute('aria-label', T('star_gone_aria', 'Wunsch ist unterwegs'));
     if (navigator.vibrate) navigator.vibrate(12);
     meteor();
     left -= 1;
