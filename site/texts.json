@@ -23,13 +23,13 @@
     {"id": "candle_aria", "group": "Torte", "label": "Screenreader: Kerze auspusten", "de": "Kerze {nr} von {n} auspusten", "en": "Blow out candle {nr} of {n}", "hint": "{nr} = Nummer der Kerze, {n} = Anzahl Kerzen"},
     {"id": "candle_out_aria", "group": "Torte", "label": "Screenreader: Kerze ist aus", "de": "Kerze {nr} ist aus", "en": "Candle {nr} is out", "hint": "{nr} = Nummer der Kerze"},
 
-    {"id": "envelope_to", "group": "Umschlag", "label": "Aufschrift", "de": "Für {name}", "en": "For {name}", "hint": "{name} = ihr Name"},
+    {"id": "envelope_to", "group": "Umschlag", "label": "Aufschrift", "de": "Für {name}", "en": "For {name}", "hint": "{name} = Name des Geburtstagskinds"},
     {"id": "envelope_hint", "group": "Umschlag", "label": "Hinweis unter dem Umschlag", "de": "Tippe, um ihn zu öffnen", "en": "Tap to open"},
-    {"id": "envelope_aria", "group": "Umschlag", "label": "Screenreader: Umschlag öffnen", "de": "Umschlag für {name} öffnen", "en": "Open the envelope for {name}", "hint": "{name} = ihr Name"},
+    {"id": "envelope_aria", "group": "Umschlag", "label": "Screenreader: Umschlag öffnen", "de": "Umschlag für {name} öffnen", "en": "Open the envelope for {name}", "hint": "{name} = Name des Geburtstagskinds"},
 
     {"id": "letter_kicker", "group": "Brief", "label": "Zeile über der Überschrift", "de": "Zum Geburtstag", "en": "It's your day"},
-    {"id": "letter_title", "group": "Brief", "label": "Überschrift vor ihrem Namen", "de": "Alles Gute,", "en": "Happy birthday,"},
-    {"id": "letter_title_end", "group": "Brief", "label": "Überschrift nach ihrem Namen", "de": "!\u00a0🎉", "en": "!\u00a0🎉", "hint": "Steht direkt hinter dem Namen und bricht nicht um"},
+    {"id": "letter_title", "group": "Brief", "label": "Überschrift vor dem Namen", "de": "Alles Gute,", "en": "Happy birthday,"},
+    {"id": "letter_title_end", "group": "Brief", "label": "Überschrift nach dem Namen", "de": "!\u00a0🎉", "en": "!\u00a0🎉", "hint": "Steht direkt hinter dem Namen und bricht nicht um"},
     {"id": "photo_alt", "group": "Brief", "label": "Screenreader: Foto", "de": "Foto", "en": "Photo"},
     {"id": "ps_tab", "group": "Brief", "label": "P.S.-Knopf", "de": "P.S.", "en": "P.S."},
     {"id": "ps_label", "group": "Brief", "label": "P.S. vor dem Text", "de": "P.S.", "en": "P.S."},
@@ -45,6 +45,6 @@
     {"id": "wish_done", "group": "Wunschkerze", "label": "Nach dem Auspusten", "de": "Möge er in Erfüllung gehen.", "en": "May it come true."},
     {"id": "wish_back", "group": "Wunschkerze", "label": "Knopf: zurück zum Brief", "de": "Zurück zum Brief", "en": "Back to the letter"},
 
-    {"id": "noscript", "group": "Ohne JavaScript", "label": "Gruss über deiner Nachricht", "de": "Alles Gute, {name}! 🎉", "en": "Happy birthday, {name}! 🎉", "hint": "{name} = ihr Name. Nur zu sehen, wenn JavaScript ausgeschaltet ist."}
+    {"id": "noscript", "group": "Ohne JavaScript", "label": "Gruss über deiner Nachricht", "de": "Alles Gute, {name}! 🎉", "en": "Happy birthday, {name}! 🎉", "hint": "{name} = Name des Geburtstagskinds. Nur zu sehen, wenn JavaScript ausgeschaltet ist."}
   ]
 }

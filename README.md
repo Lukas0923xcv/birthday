@@ -1,11 +1,11 @@
 # Geburtstagsseite 🎂
 
-Eine kleine Geburtstagsseite zum Verschicken: Sie öffnet einen geheimen Link und sieht
-eine Torte mit Kerzen, die sie einzeln antippt und auspustet. Nach der letzten Kerze
+Eine kleine Geburtstagsseite zum Verschicken, für wen auch immer: Das Geburtstagskind öffnet
+einen geheimen Link und sieht eine Torte mit Kerzen, die es einzeln antippt und auspustet. Nach der letzten Kerze
 gibt es Konfetti, ein versiegelter Umschlag „Für …“ kommt herein, und darin wartet dein
 Brief: Gruss, Nachricht, auf Wunsch ein langer Brief, Fotos, deine handgeschriebene
-Unterschrift und ein P.S. zum Aufklappen. Am Ende kann sie eine Kerze für ihren eigenen
-Wunsch auspusten.
+Unterschrift und ein P.S. zum Aufklappen. Am Ende gibt es noch eine Kerze für den eigenen
+Wunsch.
 
 Dazu gehört alles, um die Seite selbst zu betreiben: ein Installationsskript für einen
 Debian-13-Container (z. B. Proxmox-LXC) hinter Nginx Proxy Manager und eine
@@ -18,9 +18,9 @@ passwortgeschützte **Admin-Konsole**, in der du alles im Browser einstellst.
 - **Keine Fremddienste:** nur HTML, CSS und JavaScript vom eigenen Server. Keine CDNs,
   kein Tracking, keine externen Requests, Schriften liegen im Repo.
 - **Geheimer Link:** Die Seite liegt nur unter `https://DOMAIN/<SECRET>/` (24 zufällige
-  Zeichen). Die nackte Domain liefert 404. Kein Login für sie, nur der Link.
+  Zeichen). Die nackte Domain liefert 404. Für das Geburtstagskind kein Login, nur der Link.
 - **Admin-Konsole** unter `https://DOMAIN/admin/`: Texte und Brief, jeder Satz der Seite,
-  Fotos (ab zwei als Diashow), Unterschrift, Musik, drei eingebaute Designs, 11 Tortenformen
+  Fotos (ab zwei als Diashow), Unterschrift, Musik, das Design „Klassisch“ mit 11 Tortenformen
   × 16 Farbpaletten, ein Torten-Editor zum Selbstmalen, Countdown bis zum Geburtstag,
   Benachrichtigung beim Öffnen, QR-Code, Verlauf zum Zurückholen alter Stände und Backups.
 - **Eigene Designs** als Zip hochladen: Anleitung in [DESIGNS.md](DESIGNS.md).
@@ -31,7 +31,7 @@ passwortgeschützte **Admin-Konsole**, in der du alles im Browser einstellst.
 
 > **Privat oder öffentlich?** Im Repo stehen keine Geheimnisse und kein persönlicher
 > Text: Namen, Brief und Fotos liegen nur auf deinem Server. Öffentlich geht also,
-> aber dann kann sie die Überraschung hier vorher entdecken. Wer das vermeiden will,
+> aber dann kann das Geburtstagskind die Überraschung hier vorher entdecken. Wer das vermeiden will,
 > stellt das Repo bis zum Geburtstag auf privat.
 
 ## Inhalt
@@ -145,7 +145,7 @@ und **Öffnen**. Darunter sieben Bereiche:
 | **Texte** | Namen, Kerzenzahl, kurze Nachricht, langer Brief, P.S.; dazu **jeder Text der Seite** und die Sprache (Deutsch/Englisch) |
 | **Fotos & Musik** | bis zu 12 Fotos mit Bildunterschrift und Reihenfolge, Unterschrift, Hintergrundmusik |
 | **Torte** | Tortenform, Farbpalette, Deko an/aus, eigene Farben, Galerie aller Kombinationen, **Torten-Editor** |
-| **Design** | eingebaute Designs ansehen und aktivieren, eigene als Zip hochladen |
+| **Design** | Designs ansehen und aktivieren, eigene als Zip hochladen |
 | **Extras** | Countdown bis zum Geburtstag, Besuche und Push-Nachricht aufs Handy |
 | **System** | Verlauf (alte Stände zurückholen), Backup herunterladen/einspielen, neuer geheimer Link, Domain, Passwort |
 
@@ -159,7 +159,7 @@ und unter „Details“ steht, woran es lag.
   versehentlich, bietet die Konsole den Text beim nächsten Öffnen wieder an.
 - **Seitentexte:** Jeder Satz der Seite lässt sich ändern: Titel und Link-Vorschau, die
   Begrüssung je nach Tageszeit, die Hinweise unter der Torte, der Umschlag, die Wunsch-Kerze
-  usw. Ein leeres Feld heisst Standardtext (grau angezeigt). `{name}` wird zu ihrem Namen,
+  usw. Ein leeres Feld heisst Standardtext (grau angezeigt). `{name}` wird zum Namen des Geburtstagskinds,
   `{from}` zu deinem. Die **Sprache** stellt alle Standardtexte auf Deutsch oder Englisch um.
   Jedes Design hat seine eigenen Texte. Mit *Vorschau* siehst du die Änderung, bevor sie live geht.
 
@@ -172,7 +172,7 @@ und unter „Details“ steht, woran es lag.
   HEIC-Format vorher als JPG exportieren.
 - **Unterschrift:** mit dunklem Stift auf weisses Papier schreiben, fotografieren, eng
   zuschneiden, hochladen (max. 3 MB). Ohne Bild steht dein Name in Schreibschrift da.
-- **Musik:** MP3, M4A oder OGG (max. 12 MB). Sie startet leise, sobald sie die Seite antippt
+- **Musik:** MP3, M4A oder OGG (max. 12 MB). Sie startet leise mit der ersten Berührung der Seite
   (Browser erlauben Ton erst nach einer Berührung). Unten rechts ist ein Knopf zum Ausschalten.
 
 ### Torte und Torten-Editor
@@ -193,8 +193,7 @@ Du kannst mehrere Torten speichern und eine davon live schalten.
 
 ### Designs
 
-Drei Designs sind eingebaut: **Klassisch** (Salbeigrün, Creme, Altrosa), **Sternenhimmel**
-und **Luftballons**. *Vorschau* zeigt ein Design mit deinen echten Texten und Fotos in einem
+Eingebaut ist das Design **Klassisch** (Salbeigrün, Creme, Altrosa). *Vorschau* zeigt ein Design mit deinen echten Texten und Fotos in einem
 neuen Tab, nur für dich. Eigene Designs lädst du als Zip hoch. Vorher werden sie geprüft und
 testweise gebaut. Wie so ein Zip aufgebaut sein muss, steht in [DESIGNS.md](DESIGNS.md).
 *Herunterladen* beim Design Klassisch liefert eine fertige Vorlage.
@@ -212,7 +211,7 @@ testweise gebaut. Wie so ein Zip aufgebaut sein muss, steht in [DESIGNS.md](DESI
   (iPhone, Android, …), keine IP-Adressen. Deine eigenen Besuche aus einem Browser, mit dem
   du in der Konsole angemeldet warst, zählen nicht. Standardmässig aus.
 - **Push aufs Handy (optional):** Mit der kostenlosen App [ntfy](https://ntfy.sh) bekommst du
-  eine Nachricht, sobald sie die Seite öffnet. In der App ein Thema mit einem langen,
+  eine Nachricht, sobald die Seite geöffnet wird. In der App ein Thema mit einem langen,
   zufälligen Namen abonnieren und dieselbe Adresse (`https://ntfy.sh/<thema>`) in der Konsole
   eintragen; *Test-Nachricht senden* prüft es. Der Container braucht dafür Internetzugang
   nach aussen (HTTPS).
@@ -265,7 +264,7 @@ Ausser `NPM_IP` lässt sich alles in der Konsole ändern.
 
 | Schlüssel | Bedeutung |
 |---|---|
-| `HER_NAME`, `YOUR_NAME` | ihr Name, dein Name |
+| `HER_NAME`, `YOUR_NAME` | Name des Geburtstagskinds, dein Name |
 | `CANDLES` | Kerzen, 1–15 |
 | `MESSAGE`, `PS` | kurze Nachricht und P.S.; `\n` = Zeilenumbruch |
 | `DOMAIN` | öffentlicher Hostname ohne `https://` (für Link und Vorschaubild) |
@@ -331,9 +330,8 @@ cd /opt/birthday && git pull && ./scripts/install.sh
 ```
 
 Das schadet nie: Es übernimmt neue nginx-Einstellungen, baut die Seite neu und startet die
-Konsole mit dem neuen Code. Deine Inhalte bleiben, wie sie sind. Hat ein früher
-hochgeladenes Design inzwischen dieselbe Id wie ein eingebautes, heisst es danach
-`<id>-eigen`; die Konsole sagt Bescheid.
+Konsole mit dem neuen Code. Deine Inhalte bleiben, wie sie sind. Gibt es das aktive
+Design nicht mehr, nimmt die Seite wieder „Klassisch“; die Konsole sagt Bescheid.
 
 ### Backup
 
@@ -437,7 +435,6 @@ Logs: `journalctl -u birthday-admin` (Konsole), `/var/log/nginx/error.log` (ngin
 ```
 site/                 eingebautes Design „Klassisch“ (index.html mit Platzhaltern, style.css, app.js,
                       cake.js zeichnet die Torte, options.json Tortenformen/Paletten, texts.json Seitentexte)
-designs/              weitere eingebaute Designs: sternenhimmel/, luftballons/
 extras/               Countdown, Musik-Knopf, Diashow, Besuche (vom Build in jedes Design eingefügt)
 admin/                Admin-Konsole: server.py (nur Python-Standardbibliothek), static/ (CSS, JS, Editor, QR-Code)
 scripts/install.sh    komplettes Setup (idempotent)
@@ -457,7 +454,7 @@ licenses/             Lizenzen der Schriften (SIL Open Font License 1.1)
 
 | Pfad | Inhalt |
 |---|---|
-| `/opt/birthday` | das Repo (Code und eingebaute Designs), gehört root |
+| `/opt/birthday` | das Repo (Code und das Design Klassisch), gehört root |
 | `/var/lib/birthday/site.env`, `letter.txt` | Einstellungen und Brief |
 | `/var/lib/birthday/photos/` | Fotos (`photos.json` + verkleinerte JPGs ohne Metadaten) |
 | `/var/lib/birthday/signature.*`, `music.*` | Unterschrift, Musik |

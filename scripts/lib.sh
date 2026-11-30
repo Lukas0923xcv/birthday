@@ -7,8 +7,6 @@ set -Eeuo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Built-in design ("default"). Uploaded designs live in $CONFIG_DIR/designs/<id>/.
 DEFAULT_DESIGN_DIR="$REPO_DIR/site"
-# More built-in designs ship in designs/<id>/ (read-only, part of the repo).
-BUILTIN_DESIGNS_DIR="$REPO_DIR/designs"
 # On an installed server the config (site.env, letter.txt, photo, signature,
 # designs, admin password) lives in STATE_DIR, owned by the service user, so the
 # admin console can change it. Without STATE_DIR (local preview) the repo is used.
@@ -83,7 +81,7 @@ load_config() {
     || die "NPM_IP must be the IPv4 address of Nginx Proxy Manager, e.g. 192.168.50.10 (got '$NPM_IP')"
   DESIGN="${DESIGN:-default}"
   [[ "$DESIGN" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] \
-    || die "DESIGN must be a design id like 'default' or 'sternenhimmel' (got '$DESIGN')"
+    || die "DESIGN must be a design id like 'default' or 'mein-design' (got '$DESIGN')"
   # Cake style / colour palette for designs with options.json (e.g. Klassisch).
   CAKE_STYLE="${CAKE_STYLE:-klassisch}"
   PALETTE="${PALETTE:-salbei}"
@@ -120,8 +118,6 @@ resolve_design() {
     SITE_SRC="$(cd "$BIRTHDAY_DESIGN_DIR" && pwd -P)" || die "BIRTHDAY_DESIGN_DIR not found: $BIRTHDAY_DESIGN_DIR"
   elif [[ "$DESIGN" == "default" ]]; then
     SITE_SRC="$DEFAULT_DESIGN_DIR"
-  elif [[ -f "$BUILTIN_DESIGNS_DIR/$DESIGN/index.html" ]]; then
-    SITE_SRC="$BUILTIN_DESIGNS_DIR/$DESIGN"
   else
     SITE_SRC="$CONFIG_DIR/designs/$DESIGN"
     [[ -d "$SITE_SRC" ]] || die "Design '$DESIGN' not found in $CONFIG_DIR/designs/ (set DESIGN=\"default\" in $SITE_ENV)"
