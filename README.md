@@ -71,6 +71,7 @@ Admin-Konsole auf `127.0.0.1:8081` weiter (läuft als eigener Benutzer `birthday
 | `/var/lib/birthday/site.env` | Einstellungen (`/opt/birthday/site.env` ist ein Symlink darauf) |
 | `/var/lib/birthday/letter.txt`, `photo.*`, `signature.*` | Brief, Foto, Unterschrift |
 | `/var/lib/birthday/designs/<id>/` | hochgeladene Designs |
+| `/var/lib/birthday/cakes/<id>.json` | im Editor gemalte Torten |
 | `/var/lib/birthday/admin/` | Passwort-Hash, Setup-Code |
 | `/var/www/birthday/<SECRET>/` | die fertig gebaute Seite |
 | `/var/www/birthday-preview/<id>/` | Design-Vorschauen (nur angemeldet unter `/admin/preview/` erreichbar, nach 24 h gelöscht) |
@@ -274,6 +275,32 @@ keine eigenen Farben.
 
 Im Container geht es auch ohne Konsole: `CAKE_STYLE`, `PALETTE` und `PALETTE_SCOPE` (`page`/`cake`)
 in `/var/lib/birthday/site.env`, die Ids stehen in `site/options.json`.
+
+### Torten-Editor
+
+*Eigene Torten → Neue Torte malen* (oder `https://DOMAIN/admin/editor/`) öffnet einen Editor, in dem
+du die Torte **und** die Seite selbst anmalst. Er zeigt die ganze Seite im Kleinen: Hintergrund,
+Schrift, Torte mit deiner Kerzenzahl, Umschlag mit Siegel und Briefpapier.
+
+| Werkzeug | Was es tut |
+|---|---|
+| 🪣 Eimer (B) | Klick färbt mit der aktuellen Farbe. **Ganze Teile**: ein Klick färbt einen ganzen Teil (z. B. die obere Etage, alle Blumen, alle Kerzen, den Hintergrund). **Einzeln**: nur die angeklickte Form, z. B. ein Blütenblatt, eine Kerze, ein Streusel. Licht und Schatten werden aus der Farbe berechnet. |
+| 💧 Pipette (I) | übernimmt die Farbe der angeklickten Stelle |
+| ✋ Verschieben (V) | Sticker, Text und Pinselstriche anklicken und ziehen; rechts Grösse, Drehung, Reihenfolge, Löschen (auch Entf/Pfeiltasten) |
+| 🖌️ Pinsel (P) | frei malen, Breite einstellbar |
+| ⭐ Sticker (S) | Herz, Stern, Funkeln, Rose, Erdbeere, Kirschen, Macaron, Schmetterling, Krone, Ballon, Wimpel, Blatt |
+| 🔤 Text (T) | z. B. „Mia 30“ auf die Torte, in Schreibschrift, elegant kursiv, klassisch oder rund, mit Zuckerguss-Rand |
+
+Dazu: Rückgängig/Wiederholen (Strg+Z / Strg+Y), zuletzt benutzte Farben, die Farben der Palette als
+Vorlage, und unter *Grundlage & Deko* Tortenform, Palette und die Deko-Schalter als Ausgangspunkt.
+
+Torten speicherst du unter einem Namen (*Speichern*, *Als Kopie*), beliebig viele (max. 30). *Vorschau*
+zeigt die ganze Seite mit der Torte, ohne zu speichern; *Live schalten* veröffentlicht sie. Ist eine
+gemalte Torte live, wird sie beim Speichern sofort neu veröffentlicht. Die Liste *Eigene Torten* im
+Dashboard zeigt alle mit Vorschaubild (Bearbeiten, Live schalten, Löschen). *Torte & Farben →
+Speichern & veröffentlichen* schaltet zurück auf eine normale Tortenform.
+
+Gespeichert wird in `/var/lib/birthday/cakes/<id>.json`; live ist die Torte aus `CAKE_CUSTOM="<id>"` in `site.env`.
 
 Alle Designs nutzen dieselben Einstellungen (Namen, Kerzenzahl, Nachricht, Brief, Foto, Unterschrift, P.S.),
 du kannst also jederzeit wechseln. **Vorschau** baut ein Design mit deinen aktuellen Inhalten und

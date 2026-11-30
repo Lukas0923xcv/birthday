@@ -61,6 +61,7 @@ SITE_ENV = os.path.join(STATE_DIR, "site.env")
 LETTER_FILE = os.path.join(STATE_DIR, "letter.txt")
 DESIGNS_DIR = os.path.join(STATE_DIR, "designs")
 ADMIN_DIR = os.path.join(STATE_DIR, "admin")
+CAKES_DIR = os.path.join(STATE_DIR, "cakes")
 AUTH_FILE = os.path.join(ADMIN_DIR, "auth.json")
 SETUP_CODE_FILE = os.path.join(ADMIN_DIR, "setup-code")
 
@@ -70,6 +71,13 @@ COOKIE_SECURE = os.environ.get("BIRTHDAY_ADMIN_INSECURE_COOKIE", "0") != "1"
 COOKIE_NAME = "bday_admin"
 
 MAX_BODY = 30 * 1024 * 1024
+LOGIN_BODY_MAX = 16 * 1024          # setup/login forms are tiny; parsed before any session exists
+MAX_CAKES = 30
+MAX_CAKE_JSON = 400 * 1024
+MAX_CAKE_ITEMS = 150
+MAX_STROKE_NUMBERS = 2400           # 1200 points per brush stroke
+MAX_ALL_STROKE_NUMBERS = 16000
+MAX_FILLS = 3000
 MAX_PHOTO = 20 * 1024 * 1024
 MAX_SIGNATURE = 3 * 1000 * 1000
 MAX_ZIP = 25 * 1024 * 1024
@@ -90,6 +98,7 @@ SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 14, 8, 1
 DESIGN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 DOMAIN_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 SECRET_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}\Z")
 ENV_LINE_RE = re.compile(r"^\s*([A-Z_]+)\s*=(.*)$")
 ZIP_PART_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
@@ -237,9 +246,9 @@ def config_paths():
     return paths
 
 
-def snapshot():
+def snapshot(extra_paths=()):
     snap = {}
-    for p in config_paths():
+    for p in [*config_paths(), *extra_paths]:
         try:
             with open(p, "rb") as f:
                 snap[p] = f.read()
@@ -259,12 +268,12 @@ def restore(snap):
             write_atomic(p, data)
 
 
-def change_and_publish(mutate):
+def change_and_publish(mutate, extra_paths=()):
     """Run mutate() and publish. On a failed build, restore the old config
     (the live site is untouched then: the deploy only swaps after a good build).
-    Returns (ok, log)."""
+    `extra_paths` are snapshotted too (e.g. a painted cake). Returns (ok, log)."""
     with STATE_LOCK:
-        snap = snapshot()
+        snap = snapshot(extra_paths)
         try:
             mutate()
         except Exception:
@@ -461,9 +470,6 @@ def cake_choice(cfg):
             cfg.get("PALETTE_SCOPE") or d.get("scope", "page"))
 
 
-HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
-
-
 def parse_colors(text):
     out = {}
     for part in (text or "").split(";"):
@@ -485,6 +491,164 @@ def color_from(palette_id, path):
         else:
             return "#ffffff"
     return node if isinstance(node, str) and HEX_RE.match(node) else "#ffffff"
+
+
+# ---------------------------------------------------------------------------
+# Painted cakes (editor): validation and storage in STATE_DIR/cakes/<id>.json
+# ---------------------------------------------------------------------------
+
+FILL_KEY_RE = re.compile(r"([a-z0-9]+)(?:#(\d{1,4})(?:\.(\d{1,2}|c))?)?")
+TEXT_BAD_RE = re.compile(r"[\x00-\x1f\x7f\x85\u2028\u2029]")
+
+
+def _num(v, lo, hi, what):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):
+        raise ValueError(f"{what}: keine Zahl")
+    return round(min(hi, max(lo, float(v))), 1)
+
+
+def _hex(v, what):
+    if not isinstance(v, str) or not HEX_RE.match(v):
+        raise ValueError(f"{what}: keine Farbe wie #aabbcc")
+    return v.lower()
+
+
+def _text(v, maxlen, what, required=True):
+    if not isinstance(v, str):
+        raise ValueError(f"{what}: kein Text")
+    v = TEXT_BAD_RE.sub(" ", v).strip()
+    if required and not v:
+        raise ValueError(f"{what} fehlt")
+    if len(v) > maxlen:
+        raise ValueError(f"{what}: max. {maxlen} Zeichen")
+    return v
+
+
+def clean_cake(raw):
+    """Whitelist-validate a painted cake from the editor. Returns a fresh dict
+    with only known fields, or raises ValueError with a German message."""
+    o = cake_options()
+    ids = lambda key: {x.get("id") for x in o.get(key, []) if isinstance(x, dict)}
+    if not isinstance(raw, dict):
+        raise ValueError("Ungültige Tortendaten")
+    cake = {"v": 1, "name": _text(raw.get("name", ""), 60, "Name")}
+    for key, kind, default in (("style", "styles", None), ("palette", "palettes", None), ("scope", "scopes", "page")):
+        val = raw.get(key, default)
+        if val not in ids(kind):
+            raise ValueError(f"Unbekannte Auswahl: {key}")
+        cake[key] = val
+    hide = raw.get("hide") or []
+    if not isinstance(hide, list):
+        raise ValueError("Deko: ungültig")
+    cake["hide"] = [d for d in (x.get("id") for x in o.get("decor", [])) if d in hide]
+
+    parts = set(o.get("parts", {}))
+    fills = raw.get("fills") or {}
+    if not isinstance(fills, dict) or len(fills) > MAX_FILLS:
+        raise ValueError("Farben: ungültig oder zu viele")
+    cake["fills"] = {}
+    for k, v in fills.items():
+        m = FILL_KEY_RE.fullmatch(k) if isinstance(k, str) else None
+        if not m or m.group(1) not in parts:
+            raise ValueError(f"Unbekannter Teil: {str(k)[:30]}")
+        cake["fills"][k] = _hex(v, f"Farbe für {k}")
+
+    page_parts = set(o.get("pageParts", {}))
+    page = raw.get("page") or {}
+    if not isinstance(page, dict):
+        raise ValueError("Seitenfarben: ungültig")
+    cake["page"] = {}
+    for k, v in page.items():
+        if k not in page_parts:
+            raise ValueError(f"Unbekannte Seitenfarbe: {str(k)[:30]}")
+        cake["page"][k] = _hex(v, f"Seitenfarbe {k}")
+
+    stickers, fonts = ids("stickers"), ids("fonts")
+    items = raw.get("items") or []
+    if not isinstance(items, list) or len(items) > MAX_CAKE_ITEMS:
+        raise ValueError(f"Zu viele Elemente (max. {MAX_CAKE_ITEMS})")
+    cake["items"] = []
+    stroke_numbers = 0
+    for it in items:
+        if not isinstance(it, dict):
+            raise ValueError("Element: ungültig")
+        t = it.get("t")
+        base = {"t": t, "c": _hex(it.get("c"), "Elementfarbe")}
+        if t == "sticker":
+            if it.get("k") not in stickers:
+                raise ValueError("Unbekannter Sticker")
+            base.update(k=it["k"], x=_num(it.get("x"), -50, 370, "x"), y=_num(it.get("y"), 0, 380, "y"),
+                        s=_num(it.get("s", 1), 0.2, 8, "Grösse"), r=_num(it.get("r", 0), -360, 360, "Drehung"))
+        elif t == "text":
+            if it.get("f") not in fonts:
+                raise ValueError("Unbekannte Schrift")
+            base.update(text=_text(it.get("text"), 40, "Text"), f=it["f"],
+                        x=_num(it.get("x"), -50, 370, "x"), y=_num(it.get("y"), 0, 380, "y"),
+                        s=_num(it.get("s", 18), 4, 120, "Schriftgrösse"), r=_num(it.get("r", 0), -360, 360, "Drehung"))
+            if it.get("o") not in (None, ""):
+                base["o"] = _hex(it["o"], "Randfarbe")
+        elif t == "stroke":
+            pts = it.get("p")
+            if not isinstance(pts, list) or len(pts) < 4 or len(pts) % 2 or len(pts) > MAX_STROKE_NUMBERS:
+                raise ValueError("Pinselstrich: ungültig oder zu lang")
+            stroke_numbers += len(pts)
+            if stroke_numbers > MAX_ALL_STROKE_NUMBERS:
+                raise ValueError("Zu viele Pinselstriche")
+            base.update(p=[_num(v, -50, 380, "Punkt") for v in pts], w=_num(it.get("w", 3), 0.5, 30, "Pinselbreite"))
+        else:
+            raise ValueError("Unbekanntes Element")
+        cake["items"].append(base)
+    if len(json.dumps(cake, ensure_ascii=True)) > MAX_CAKE_JSON:
+        raise ValueError("Die Torte ist zu gross (zu viele Pinselstriche?)")
+    return cake
+
+
+def cake_path(cid):
+    return os.path.join(CAKES_DIR, f"{cid}.json") if DESIGN_ID_RE.fullmatch(cid or "") else None
+
+
+def load_cake(cid):
+    p = cake_path(cid)
+    if not p or not os.path.isfile(p) or os.path.islink(p):
+        return None
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def list_cakes():
+    out = []
+    try:
+        names = os.listdir(CAKES_DIR)
+    except OSError:
+        return out
+    for fn in names:
+        cid = fn[:-5] if fn.endswith(".json") else ""
+        data = load_cake(cid) if DESIGN_ID_RE.fullmatch(cid) else None
+        if data:
+            out.append({"id": cid, "name": str(data.get("name") or cid)[:60], "data": data,
+                        "mtime": os.path.getmtime(os.path.join(CAKES_DIR, fn))})
+    out.sort(key=lambda c: -c["mtime"])
+    return out
+
+
+def new_cake_id(name):
+    base = slugify(name) or "torte"
+    if base in ("vorschau",):
+        base = f"{base}-torte"
+    cid, n = base, 2
+    while os.path.exists(os.path.join(CAKES_DIR, f"{cid}.json")):
+        cid = f"{base[:36]}-{n}"
+        n += 1
+    return cid
+
+
+def save_cake_file(cid, cake):
+    os.makedirs(CAKES_DIR, exist_ok=True)
+    write_atomic(cake_path(cid), json.dumps(cake, ensure_ascii=True, separators=(",", ":")) + "\n")
 
 
 def builtin_ids():
@@ -728,10 +892,11 @@ def remove_preview(did):
         shutil.rmtree(os.path.join(PREVIEW_ROOT, did), ignore_errors=True)
 
 
-def build_preview(did, overrides=None):
+def build_preview(did, overrides=None, custom=None):
     """Build design `did` with the current texts/photo into PREVIEW_ROOT/<did>/.
     `overrides` are unsaved site.env values (e.g. cake style) for this preview
-    only: they go into a temporary copy of site.env. Returns (ok, log)."""
+    only: they go into a temporary copy of site.env. `custom` is an unsaved
+    painted cake (already validated). Returns (ok, log)."""
     folder = design_dir(did)
     os.makedirs(PREVIEW_ROOT, exist_ok=True)
     tmp = tempfile.mkdtemp(dir=PREVIEW_ROOT, prefix=".build-")
@@ -742,6 +907,10 @@ def build_preview(did, overrides=None):
             env_copy = os.path.join(tmp, "site.env")
             write_atomic(env_copy, update_env(read_text(SITE_ENV), overrides), 0o600)
             extra.update({"SITE_ENV": env_copy, "BIRTHDAY_CONFIG_DIR": STATE_DIR})
+        if custom is not None:
+            cake_file = os.path.join(tmp, "cake.json")
+            write_atomic(cake_file, json.dumps(custom, ensure_ascii=True, separators=(",", ":")), 0o600)
+            extra["BIRTHDAY_CUSTOM_CAKE_FILE"] = cake_file
         ok, log_out = run_script([os.path.join(REPO_DIR, "scripts", "build.sh"), out], extra, timeout=180)
         if not ok:
             return False, log_out
@@ -950,6 +1119,11 @@ def cake_section(csrf, cfg, active):
                 'Design „Klassisch“ aktivieren <span class="muted">(Tortenform und Farben gibt es nur dort; '
                 f'gerade aktiv: <code>{e(active)}</code>)</span></label>')
     combos = len(styles) * len(palettes)
+    live_cake = load_cake(cfg.get("CAKE_CUSTOM") or "") if cfg.get("CAKE_CUSTOM") else None
+    if live_cake:
+        note += ('<p class="flash warn small"><span>Gerade ist deine gemalte Torte '
+                 f'„{e(live_cake.get("name") or cfg.get("CAKE_CUSTOM"))}“ live. „Speichern &amp; veröffentlichen“ hier '
+                 'schaltet zurück auf die gewählte Tortenform.</span></p>')
     return f"""
 <section class="card cake-card" id="torte">
   <h2>Torte &amp; Farben <span class="muted small">(Design „Klassisch“)</span></h2>
@@ -1007,6 +1181,185 @@ def cake_section(csrf, cfg, active):
   <script src="/admin/static/gallery.js?v={css_version()}"></script>
 </section>
 """
+
+
+def custom_cakes_section(csrf, cfg):
+    cakes = list_cakes()
+    live = cfg.get("CAKE_CUSTOM") or ""
+    design_default = (cfg.get("DESIGN") or "default") == "default"
+    rows = []
+    for c in cakes:
+        is_live = c["id"] == live
+        badge = '<span class="badge">live</span>' if is_live and design_default else (
+            '<span class="badge off">live, aber anderes Design aktiv</span>' if is_live else "")
+        when = datetime.fromtimestamp(c["mtime"]).strftime("%d.%m.%Y %H:%M")
+        actions = [f'<a class="button" href="/admin/editor/?cake={e(c["id"])}">Bearbeiten</a>']
+        if not (is_live and design_default):
+            actions.append(f'<form method="post" action="/admin/cakes/live">{csrf}<input type="hidden" name="id" value="{e(c["id"])}">'
+                           '<button class="primary">Live schalten</button></form>')
+        if not is_live:
+            actions.append(f'<form method="post" action="/admin/cakes/delete">{csrf}<input type="hidden" name="id" value="{e(c["id"])}">'
+                           '<button class="danger">Löschen</button></form>')
+        data = json.dumps(c["data"], ensure_ascii=True, separators=(",", ":"))
+        rows.append(f"""
+      <li class="ct">
+        <div class="ct-thumb" data-cake="{e(data)}" aria-hidden="true"></div>
+        <div class="ct-info"><h3>{e(c['name'])} {badge}</h3><p class="muted small">gespeichert {when}</p></div>
+        <div class="actions">{''.join(actions)}</div>
+      </li>""")
+    listing = f'<ul class="cts">{"".join(rows)}</ul>' if rows else \
+        '<p class="muted">Noch keine gemalte Torte. Im Editor malst du eine Torte mit Farbeimer, Pinsel, Stickern und Text.</p>'
+    return f"""
+<section class="card" id="eigene-torten">
+  <div class="card-head">
+    <h2>Eigene Torten</h2>
+    <a class="button primary" href="/admin/editor/">Neue Torte malen</a>
+  </div>
+  {listing}
+</section>
+"""
+
+
+def editor_page(sess, query):
+    cfg = parse_env(read_text(SITE_ENV))
+    style_id, pal_id, scope = cake_choice(cfg)
+    cid = (query.get("cake") or [""])[0]
+    if cid and load_cake(cid) is None:
+        cid = ""
+    o = cake_options()
+    opts = lambda items, cur: "".join(
+        f'<option value="{e(i["id"])}"{" selected" if i["id"] == cur else ""}>{e(i["name"])}</option>' for i in items)
+    saved = "".join(f'<li><a href="/admin/editor/?cake={e(c["id"])}">{e(c["name"])}</a></li>' for c in list_cakes())
+    candles = cfg.get("CANDLES", "5")
+    body = f"""
+<header class="top">
+  <div>
+    <p class="kicker">Geburtstagsseite</p>
+    <h1>Torten-Editor</h1>
+  </div>
+  <a class="button" href="/admin/#eigene-torten">Zurück</a>
+</header>
+<div class="flash" id="ed-msg" role="status" hidden><p></p></div>
+<noscript><div class="flash error"><p>Der Editor braucht JavaScript.</p></div></noscript>
+
+<div class="ed" id="editor" data-csrf="{e(sess['csrf'])}" data-cake="{e(cid)}" data-live="{e(cfg.get('CAKE_CUSTOM', ''))}"
+     data-candles="{e(candles)}" data-style="{e(style_id)}" data-palette="{e(pal_id)}" data-scope="{e(scope)}" hidden>
+
+  <div class="ed-bar" role="toolbar" aria-label="Werkzeuge">
+    <div class="ed-group">
+      <button type="button" class="tool" data-tool="bucket" title="Farbeimer (B)">🪣<span>Eimer</span></button>
+      <button type="button" class="tool" data-tool="picker" title="Pipette (I)">💧<span>Pipette</span></button>
+      <button type="button" class="tool" data-tool="move" title="Auswählen & verschieben (V)">✋<span>Verschieben</span></button>
+      <button type="button" class="tool" data-tool="brush" title="Pinsel (P)">🖌️<span>Pinsel</span></button>
+      <button type="button" class="tool" data-tool="sticker" title="Sticker (S)">⭐<span>Sticker</span></button>
+      <button type="button" class="tool" data-tool="text" title="Text (T)">🔤<span>Text</span></button>
+    </div>
+    <div class="ed-group seg" role="group" aria-label="Eimer füllt">
+      <button type="button" class="mode" data-mode="parts" title="Ein Klick färbt einen ganzen Teil">Ganze Teile</button>
+      <button type="button" class="mode" data-mode="single" title="Ein Klick färbt eine einzelne Form: ein Blütenblatt, eine Kerze, ein Streusel">Einzeln</button>
+    </div>
+    <div class="ed-group">
+      <input type="color" id="ed-color-bar" value="#e05a7a" aria-label="Aktuelle Farbe" title="Aktuelle Farbe">
+      <button type="button" id="ed-undo" title="Rückgängig (Strg+Z)">↶<span>Zurück</span></button>
+      <button type="button" id="ed-redo" title="Wiederholen (Strg+Y)">↷<span>Vor</span></button>
+    </div>
+  </div>
+
+  <div class="ed-main">
+    <div class="ed-stage">
+      <div class="pm" id="pm" data-page="bg">
+        <div class="pm-head"><span class="pm-kicker" data-page="ink">Für dich</span><span class="pm-title" data-page="ink">Wünsch dir etwas.</span></div>
+        <div class="pm-cake" id="ed-cake"></div>
+        <div class="pm-row">
+          <div class="pm-env" data-page="envelope"><span class="pm-flap" data-page="envelope"></span><span class="pm-seal" data-page="accent"></span></div>
+          <div class="pm-letter" data-page="paper"><span class="pm-rule" data-page="accent"></span><span class="pm-text" data-page="ink">Alles Gute!</span><span class="pm-lines" data-page="ink"></span></div>
+        </div>
+      </div>
+      <p class="ed-hint muted small" id="ed-hint"></p>
+    </div>
+
+    <aside class="ed-side">
+      <div class="ed-panel">
+        <h2>Farbe</h2>
+        <div class="ed-color">
+          <input type="color" id="ed-color" value="#e05a7a" aria-label="Aktuelle Farbe">
+          <div class="ed-swatches" id="ed-swatches" aria-label="Farben der Palette"></div>
+        </div>
+        <p class="muted small">Zuletzt benutzt</p>
+        <div class="ed-swatches" id="ed-recent"></div>
+      </div>
+
+      <div class="ed-panel" data-panel="brush">
+        <h2>Pinsel</h2>
+        <label>Breite <input type="range" id="ed-brush" min="1" max="16" step="0.5" value="3"></label>
+        <p class="muted small">Mit gedrückter Maus oder dem Finger auf die Torte malen.</p>
+      </div>
+
+      <div class="ed-panel" data-panel="sticker">
+        <h2>Sticker</h2>
+        <div class="ed-stickers" id="ed-stickers"></div>
+        <p class="muted small">Antippen setzt den Sticker auf die Torte, dann mit „Verschieben“ platzieren.</p>
+      </div>
+
+      <div class="ed-panel" data-panel="text">
+        <h2>Text</h2>
+        <label>Text <input id="ed-text" maxlength="40" value="Alles Gute!" autocomplete="off"></label>
+        <label>Schrift <select id="ed-font">{opts(o.get("fonts", []), "script")}</select></label>
+        <label class="check"><input type="checkbox" id="ed-outline" checked> Zuckerguss-Rand</label>
+        <button type="button" class="primary" id="ed-text-add">Text auf die Torte</button>
+      </div>
+
+      <div class="ed-panel" id="ed-sel" hidden>
+        <h2>Ausgewählt: <span id="ed-sel-name"></span></h2>
+        <label id="ed-sel-text-l">Text <input id="ed-sel-text" maxlength="40" autocomplete="off"></label>
+        <label id="ed-sel-font-l">Schrift <select id="ed-sel-font">{opts(o.get("fonts", []), "")}</select></label>
+        <label>Grösse <input type="range" id="ed-sel-size" min="0.3" max="5" step="0.05"></label>
+        <label id="ed-sel-rot-l">Drehung <input type="range" id="ed-sel-rot" min="-180" max="180" step="1"></label>
+        <div class="row">
+          <button type="button" id="ed-sel-color">Aktuelle Farbe</button>
+          <button type="button" id="ed-sel-up" title="Nach vorne">Nach vorne</button>
+          <button type="button" id="ed-sel-down" title="Nach hinten">Nach hinten</button>
+          <button type="button" class="danger" id="ed-sel-del">Löschen</button>
+        </div>
+      </div>
+
+      <details class="ed-panel" id="ed-base">
+        <summary>Grundlage &amp; Deko</summary>
+        <label>Tortenform <select id="ed-style">{opts(o.get("styles", []), style_id)}</select></label>
+        <label>Farbpalette <select id="ed-palette">{opts(o.get("palettes", []), pal_id)}</select></label>
+        <fieldset class="scope"><legend>Palette gilt für</legend>
+          <label class="check"><input type="radio" name="ed-scope" value="page"> Ganze Seite</label>
+          <label class="check"><input type="radio" name="ed-scope" value="cake"> Nur die Torte</label>
+        </fieldset>
+        <fieldset class="scope"><legend>Deko</legend><div id="ed-decor"></div></fieldset>
+        <button type="button" class="danger" id="ed-reset">Alle Farben &amp; Elemente entfernen</button>
+      </details>
+
+      <div class="ed-panel">
+        <h2>Speichern</h2>
+        <label>Name <input id="ed-name" maxlength="60" placeholder="z. B. Mias Torte" autocomplete="off"></label>
+        <div class="row">
+          <button type="button" class="primary" id="ed-save">Speichern</button>
+          <button type="button" id="ed-copy">Als Kopie</button>
+          <button type="button" id="ed-preview">Vorschau</button>
+          <button type="button" id="ed-live">Live schalten</button>
+        </div>
+        <p class="muted small" id="ed-state"></p>
+        {f'<p class="muted small">Gespeicherte Torten:</p><ul class="ed-saved">{saved}</ul>' if saved else ''}
+      </div>
+    </aside>
+  </div>
+</div>
+
+<form method="post" action="/admin/cakes/preview" target="_blank" id="ed-preview-form" hidden>
+  <input type="hidden" name="csrf" value="{e(sess['csrf'])}">
+  <input type="hidden" name="cake" id="ed-preview-cake">
+</form>
+<script src="/admin/design-assets/options.js?v={css_version()}"></script>
+<script src="/admin/design-assets/cake.js?v={css_version()}"></script>
+<script src="/admin/static/editor.js?v={css_version()}"></script>
+"""
+    return page("Torten-Editor", body, wide=True)
 
 
 def dashboard(sess):
@@ -1144,6 +1497,8 @@ def dashboard(sess):
 </section>
 
 {cake_section(csrf, cfg, active)}
+
+{custom_cakes_section(csrf, cfg)}
 
 <section class="card">
   <h2>Design</h2>
@@ -1302,8 +1657,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(HTTPStatus.OK, js, "text/javascript; charset=utf-8")
         if path == "/admin/design-assets/cake.js":
             return self.serve_file(os.path.join(DEFAULT_DESIGN_DIR, "cake.js"), "text/javascript; charset=utf-8")
-        if path == "/admin/static/gallery.js":
-            return self.serve_file(os.path.join(STATIC_DIR, "gallery.js"), "text/javascript; charset=utf-8")
+        m = re.fullmatch(r"/admin/design-assets/fonts/([a-z0-9-]+\.woff2)", path)
+        if m:
+            return self.serve_file(os.path.join(DEFAULT_DESIGN_DIR, "fonts", m.group(1)), "font/woff2", cache=True)
+        if path in ("/admin/static/gallery.js", "/admin/static/editor.js"):
+            return self.serve_file(os.path.join(STATIC_DIR, path.rsplit("/", 1)[-1]), "text/javascript; charset=utf-8")
+        if path == "/admin/editor/":
+            return self.send(HTTPStatus.OK, editor_page(sess, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)))
+        if path == "/admin/editor":
+            return self.redirect("/admin/editor/")
+        m = re.fullmatch(r"/admin/api/cakes/([a-z0-9-]+)", path)
+        if m:
+            data = load_cake(m.group(1))
+            if data is None:
+                return self.send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Torte nicht gefunden."})
+            return self.send_json(HTTPStatus.OK, {"ok": True, "id": m.group(1), "cake": data})
         if path == "/admin/help/designs":
             return self.serve_file(DESIGNS_GUIDE, "text/plain; charset=utf-8")
         m = re.fullmatch(r"/admin/design/download/([a-z0-9-]+)\.zip", path)
@@ -1328,27 +1696,47 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- POST ---------------------------------------------------------------
 
+    def send_json(self, status, obj):
+        self.send(status, json.dumps(obj, ensure_ascii=True), "application/json; charset=utf-8")
+
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
         try:
             length = int(self.headers.get("Content-Length", ""))
         except ValueError:
             return self.send(HTTPStatus.LENGTH_REQUIRED, "Content-Length fehlt", "text/plain; charset=utf-8")
-        if length < 0 or length > MAX_BODY:
+        public = path in ("/admin/setup", "/admin/login")
+        api = path.startswith("/admin/api/")
+        # Nothing is read or parsed for anonymous clients except the tiny
+        # setup/login forms; everything else needs a valid session first.
+        if length < 0 or length > (LOGIN_BODY_MAX if public else MAX_BODY):
             return self.send(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "Zu gross", "text/plain; charset=utf-8")
-        body = self.rfile.read(length)
         if not self.same_origin():
             return self.send(HTTPStatus.FORBIDDEN, "Ungültige Herkunft", "text/plain; charset=utf-8")
-        form = parse_body(self.headers.get("Content-Type"), body)
-
-        if path == "/admin/setup":
-            return self.post_setup(form)
-        if path == "/admin/login":
-            return self.post_login(form)
+        if public:
+            form = parse_body(self.headers.get("Content-Type"), self.rfile.read(length))
+            return self.post_setup(form) if path == "/admin/setup" else self.post_login(form)
 
         sess = self.session() if is_configured() else None
         if not sess:
+            if api:
+                return self.send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "Nicht mehr angemeldet. Bitte in einem neuen Tab neu anmelden und nochmal speichern."})
             return self.redirect("/admin/")
+        body = self.rfile.read(length)
+        if api:
+            token = self.headers.get("X-CSRF-Token", "")
+            if not hmac.compare_digest(token.encode(), sess["csrf"].encode()):
+                return self.send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "Sitzung abgelaufen, bitte Seite neu laden."})
+            try:
+                data = json.loads(body.decode("utf-8")) if body else {}
+            except (ValueError, UnicodeDecodeError):
+                return self.send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Ungültige Daten."})
+            try:
+                return self.api_post(path, sess, data)
+            except Exception as exc:  # never leak a traceback
+                log(f"error in {path}: {exc!r}")
+                return self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": "Unerwarteter Fehler, nichts geändert."})
+        form = parse_body(self.headers.get("Content-Type"), body)
         if not hmac.compare_digest(form.get("csrf").encode(), sess["csrf"].encode()):
             return self.send(HTTPStatus.FORBIDDEN, "Sitzung abgelaufen, bitte Seite neu laden.", "text/plain; charset=utf-8")
 
@@ -1367,6 +1755,9 @@ class Handler(BaseHTTPRequestHandler):
             "/admin/design/preview": self.post_design_preview,
             "/admin/cake": self.post_cake,
             "/admin/cake/preview": self.post_cake_preview,
+            "/admin/cakes/live": self.post_cakes_live,
+            "/admin/cakes/delete": self.post_cakes_delete,
+            "/admin/cakes/preview": self.post_cakes_preview,
             "/admin/password": self.post_password,
         }
         handler = routes.get(path)
@@ -1642,6 +2033,7 @@ class Handler(BaseHTTPRequestHandler):
                     ok = False
                 own.append(f"{c['id']}={v}")
         vals["CUSTOM_COLORS"] = ";".join(own)
+        vals["CAKE_CUSTOM"] = ""   # previews/saves of a style never show a painted cake
         return vals if ok else None
 
     def post_cake(self, sess, form):
@@ -1662,6 +2054,80 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(HTTPStatus.BAD_REQUEST, preview_error_page("default", "Unbekannte Tortenform oder Farbpalette."))
         with STATE_LOCK:
             ok, out = build_preview("default", vals)
+        if not ok:
+            return self.send(HTTPStatus.INTERNAL_SERVER_ERROR, preview_error_page("default", out))
+        self.redirect("/admin/preview/default/")
+
+    # -- painted cakes (editor) ------------------------------------------------
+
+    def api_post(self, path, sess, data):
+        if path == "/admin/api/cakes/save":
+            return self.api_cake_save(data)
+        m = re.fullmatch(r"/admin/api/cakes/([a-z0-9-]+)/live", path)
+        if m:
+            ok, msg, out = self.cake_go_live(m.group(1))
+            return self.send_json(HTTPStatus.OK if ok else HTTPStatus.CONFLICT, {"ok": ok, "message": msg, "log": out[-4000:] if not ok else ""})
+        return self.send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Unbekannte Aktion."})
+
+    def api_cake_save(self, data):
+        try:
+            cake = clean_cake(data.get("cake"))
+        except ValueError as exc:
+            return self.send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"Nicht gespeichert: {exc}"})
+        cid = data.get("id") if isinstance(data.get("id"), str) else ""
+        with STATE_LOCK:
+            if data.get("copy") or not cid or not load_cake(cid):
+                if len(list_cakes()) >= MAX_CAKES:
+                    return self.send_json(HTTPStatus.CONFLICT, {"ok": False, "error": f"Maximal {MAX_CAKES} Torten. Lösche zuerst eine im Dashboard."})
+                cid = new_cake_id(cake["name"])
+            cfg = parse_env(read_text(SITE_ENV))
+            live = cfg.get("CAKE_CUSTOM") == cid
+            if not live:
+                save_cake_file(cid, cake)
+                return self.send_json(HTTPStatus.OK, {"ok": True, "id": cid, "message": f"„{cake['name']}“ gespeichert."})
+        # The live cake: save and republish together (rolled back on failure).
+        ok, out = change_and_publish(lambda: save_cake_file(cid, cake), extra_paths=[cake_path(cid)])
+        if ok:
+            return self.send_json(HTTPStatus.OK, {"ok": True, "id": cid, "message": f"„{cake['name']}“ gespeichert und veröffentlicht."})
+        return self.send_json(HTTPStatus.CONFLICT, {"ok": False, "id": cid, "error": "Die Seite konnte nicht gebaut werden, nichts wurde geändert.", "log": out[-4000:]})
+
+    def cake_go_live(self, cid):
+        data = load_cake(cid)
+        if data is None:
+            return False, "Torte nicht gefunden.", ""
+        ok, out = change_and_publish(lambda: write_atomic(
+            SITE_ENV, update_env(read_text(SITE_ENV), {"CAKE_CUSTOM": cid, "DESIGN": "default"})))
+        name = str(data.get("name") or cid)
+        if ok:
+            return True, f"„{name}“ ist jetzt live.", out
+        return False, "Die Seite konnte nicht gebaut werden, nichts wurde geändert.", out
+
+    def post_cakes_live(self, sess, form):
+        ok, msg, out = self.cake_go_live(form.get("id"))
+        sess["flash"].append(("ok" if ok else "error", msg, "" if ok else out))
+        self.redirect("/admin/#eigene-torten")
+
+    def post_cakes_delete(self, sess, form):
+        cid = form.get("id")
+        with STATE_LOCK:
+            live = parse_env(read_text(SITE_ENV)).get("CAKE_CUSTOM") == cid
+            data = load_cake(cid)
+            if data is None:
+                sess["flash"].append(("error", "Torte nicht gefunden.", ""))
+            elif live:
+                sess["flash"].append(("error", "Die Torte ist gerade live. Schalte zuerst eine andere Torte oder Tortenform live.", ""))
+            else:
+                os.unlink(cake_path(cid))
+                sess["flash"].append(("ok", f"„{data.get('name') or cid}“ gelöscht.", ""))
+        self.redirect("/admin/#eigene-torten")
+
+    def post_cakes_preview(self, sess, form):
+        try:
+            cake = clean_cake(json.loads(form.get("cake") or "null"))
+        except (ValueError, TypeError) as exc:
+            return self.send(HTTPStatus.BAD_REQUEST, preview_error_page("default", f"Die Torte ist ungültig: {exc}"))
+        with STATE_LOCK:
+            ok, out = build_preview("default", {"DESIGN": "default", "CAKE_CUSTOM": "vorschau"}, custom=cake)
         if not ok:
             return self.send(HTTPStatus.INTERNAL_SERVER_ERROR, preview_error_page("default", out))
         self.redirect("/admin/preview/default/")
@@ -1716,7 +2182,7 @@ def password_problem(pw, pw2):
 
 def main():
     os.umask(0o027)
-    for d in (STATE_DIR, DESIGNS_DIR, ADMIN_DIR):
+    for d in (STATE_DIR, DESIGNS_DIR, ADMIN_DIR, CAKES_DIR):
         os.makedirs(d, exist_ok=True)
     try:
         clean_previews()

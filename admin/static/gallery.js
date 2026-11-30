@@ -232,3 +232,26 @@
   gallery.hidden = false;
   update(false);
 })();
+
+// Thumbnails of painted cakes ("Eigene Torten"); the list comes after this script.
+(() => {
+  const C = window.BdayCake;
+  if (!C) return;
+  const run = () => {
+    const stage = document.getElementById('cake-stage');
+    const candles = Math.min(7, Math.max(1, Number.parseInt(stage && stage.dataset.candles, 10) || 5));
+    document.querySelectorAll('.ct-thumb[data-cake]').forEach((box) => {
+      let cake = null;
+      try { cake = JSON.parse(box.dataset.cake); } catch (_) { return; }
+      const th = C.customTheme(cake);
+      const p = C.palette(th ? th.palette : C.options.defaults.palette, th ? th.own : {}).page;
+      box.style.setProperty('--bg', p.bg1);
+      box.style.setProperty('--bg2', p.bg2);
+      const { svg } = C.draw({ custom: cake, candles });
+      svg.setAttribute('aria-hidden', 'true');
+      box.replaceChildren(svg);
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else run();
+})();

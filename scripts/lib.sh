@@ -41,7 +41,7 @@ has_systemd() { [[ -d /run/systemd/system ]]; }
 load_config() {
   [[ -f "$SITE_ENV" ]] || die "Config not found: $SITE_ENV (copy site.env.example to site.env and edit it)."
   HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS="" SECRET="" PHOTO_CAPTION="" NPM_IP="" DESIGN=""
-  CAKE_STYLE="" PALETTE="" PALETTE_SCOPE="" HIDE_DECOR="" CUSTOM_COLORS=""
+  CAKE_STYLE="" PALETTE="" PALETTE_SCOPE="" HIDE_DECOR="" CUSTOM_COLORS="" CAKE_CUSTOM=""
   local line key val n=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
@@ -56,7 +56,7 @@ load_config() {
       val="${val:1:${#val}-2}"
     fi
     case "$key" in
-      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN|CAKE_STYLE|PALETTE|PALETTE_SCOPE|HIDE_DECOR|CUSTOM_COLORS) printf -v "$key" '%s' "$val" ;;
+      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN|CAKE_STYLE|PALETTE|PALETTE_SCOPE|HIDE_DECOR|CUSTOM_COLORS|CAKE_CUSTOM) printf -v "$key" '%s' "$val" ;;
       *) warn "$SITE_ENV:$n: unknown key $key (ignored)" ;;
     esac
   done < "$SITE_ENV"
@@ -90,6 +90,8 @@ load_config() {
   [[ "$HIDE_DECOR" =~ ^([a-z]+(,[a-z]+)*)?$ ]] || die "HIDE_DECOR must look like 'flowers,confetti' (got '$HIDE_DECOR')"
   [[ "$CUSTOM_COLORS" =~ ^([a-z]+=#[0-9a-fA-F]{6}(;[a-z]+=#[0-9a-fA-F]{6})*)?$ ]] \
     || die "CUSTOM_COLORS must look like 'top=#aabbcc;bg=#112233' (got '$CUSTOM_COLORS')"
+  # A cake painted in the admin's editor ($CONFIG_DIR/cakes/<id>.json), or empty.
+  [[ "$CAKE_CUSTOM" =~ ^([a-z0-9][a-z0-9-]{0,39})?$ ]] || die "CAKE_CUSTOM must be a cake id like 'mias-torte' (got '$CAKE_CUSTOM')"
 }
 
 # Pick the design folder to build: BIRTHDAY_DESIGN_DIR (for testing a design
@@ -215,6 +217,16 @@ build_site() {
     log "Using handwritten signature $sig_src"
   fi
 
+  # Painted cake from the editor (only designs with options.json use it).
+  # BIRTHDAY_CUSTOM_CAKE_FILE: an unsaved cake for an admin preview.
+  local custom_file=""
+  if [[ -f "$SITE_SRC/options.json" && -n "$CAKE_CUSTOM" ]]; then
+    custom_file="${BIRTHDAY_CUSTOM_CAKE_FILE:-$CONFIG_DIR/cakes/$CAKE_CUSTOM.json}"
+    [[ -f "$custom_file" && ! -L "$custom_file" ]] \
+      || die "Painted cake '$CAKE_CUSTOM' not found ($custom_file). Set CAKE_CUSTOM=\"\" in $SITE_ENV or save it again in the editor."
+    log "Using painted cake $CAKE_CUSTOM"
+  fi
+
   # Version = UTC timestamp + short hash of design files and config.
   # Changes on every install/update, so browsers always fetch the matching app.js/style.css.
   local hash
@@ -224,6 +236,7 @@ build_site() {
       if [[ -f "$LETTER_FILE" ]]; then cat "$LETTER_FILE"; fi
       if [[ -n "$sig_src" ]]; then cat "$sig_src"; fi
       if [[ -n "$photo_src" ]]; then cat "$photo_src"; fi
+      if [[ -n "$custom_file" ]]; then cat "$custom_file"; fi
       printf '%s\0' "$SECRET" "$PHOTO_CAPTION"; } | sha256sum | cut -c1-8
   )"
   VERSION="$(date -u +%Y%m%d%H%M%S)-$hash"
@@ -262,6 +275,11 @@ build_site() {
   # Design options (cake styles, palettes …): options.json -> options.js for the page.
   if [[ -f "$SITE_SRC/options.json" ]]; then
     { printf 'window.BDAY_OPTIONS = '; cat "$SITE_SRC/options.json"; printf ';\n'; } > "$out/options.js"
+    if [[ -n "$custom_file" ]]; then
+      { printf 'window.BDAY_CUSTOM = '; cat "$custom_file"; printf ';\n'; } > "$out/custom.js"
+    else
+      printf 'window.BDAY_CUSTOM = null;\n' > "$out/custom.js"
+    fi
   fi
 
   if [[ -f "$SITE_SRC/og.svg" && ! -f "$SITE_SRC/og.png" ]]; then

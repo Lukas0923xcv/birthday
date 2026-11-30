@@ -25,6 +25,7 @@ import urllib.parse
 import urllib.request
 import uuid
 import zipfile
+import json
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 failures = []
@@ -82,6 +83,15 @@ class Client:
             return self.req("POST", path, buf.getvalue(), f"multipart/form-data; boundary={boundary}", headers)
         return self.req("POST", path, urllib.parse.urlencode(fields).encode(),
                         "application/x-www-form-urlencoded", headers)
+
+    def post_json(self, path, obj, csrf=None, raw=None):
+        h = {"X-CSRF-Token": csrf} if csrf else {}
+        data = raw if raw is not None else json.dumps(obj).encode()
+        st, hd, body = self.req("POST", path, data, "application/json", h)
+        try:
+            return st, json.loads(body.decode() or "null")
+        except ValueError:
+            return st, body
 
     def dashboard(self):
         st, _, body = self.get("/admin/")
@@ -417,6 +427,103 @@ def run(base, state, web, preview):
     st, _, _ = c.post("/admin/cake/preview", form)
     pidx = open(os.path.join(preview, "default", "index.html"), encoding="utf-8").read()
     check('data-hide="flowers,letterflower"' in pidx and env_value(state, "HIDE_DECOR") == "", "preview of decoration/colours without saving")
+
+    print("Painted cakes (editor):")
+    st, _, body = c.get("/admin/editor/")
+    html = body.decode()
+    check(st == 200 and 'id="editor"' in html and "/admin/static/editor.js" in html and 'data-csrf="' in html, "editor page served")
+    st, _, js = c.get("/admin/static/editor.js")
+    check(st == 200 and b"BdayCake" in js, "editor.js served")
+    st, h, font = c.get("/admin/design-assets/fonts/dancing-script-latin-500-normal.woff2")
+    check(st == 200 and h.get("Content-Type") == "font/woff2" and len(font) > 1000, "editor fonts served")
+    st, _, _ = c.get("/admin/design-assets/fonts/..%2Fsite.env")
+    check(st == 404, "font path traversal -> 404")
+    anon = Client(base)
+    check(anon.get("/admin/editor/")[0] == 303, "editor needs a login")
+    st, j = anon.post_json("/admin/api/cakes/save", {"cake": {}}, csrf="x")
+    check(st == 401 and j.get("ok") is False, "API save without session -> 401")
+    st, j = c.post_json("/admin/api/cakes/save", {"cake": {}})
+    check(st == 403, "API save without CSRF header -> 403")
+    cake = {
+        "name": "Mias Torte", "style": "klassisch", "palette": "lavendel", "scope": "page", "hide": ["confetti", "nope"],
+        "fills": {"tier2": "#1D3557", "flowers#0.3": "#ffd166", "sprinkles": "#ef476f", "candles#2": "#ff006e"},
+        "page": {"bg": "#fde2e4"},
+        "items": [
+            {"t": "sticker", "k": "heart", "x": 205.04, "y": 240, "s": 1.2, "r": -10, "c": "#e05a7a", "evil": "<script>"},
+            {"t": "text", "text": "Mia\u2028 30", "x": 160, "y": 262, "s": 22, "r": 0, "c": "#ffffff", "f": "script", "o": "#8c4a58"},
+            {"t": "stroke", "p": [70, 300, 100, 290, 140, 300], "w": 3, "c": "#ffd166"},
+        ],
+    }
+    st, j = c.post_json("/admin/api/cakes/save", {"cake": cake}, csrf=csrf)
+    check(st == 200 and j.get("ok") and j.get("id") == "mias-torte", f"painted cake saved as mias-torte ({j})")
+    saved_file = os.path.join(state, "cakes", "mias-torte.json")
+    check(os.path.isfile(saved_file), "cake file written")
+    st, _, body = c.get("/admin/api/cakes/mias-torte")
+    got = json.loads(body)["cake"]
+    check(got["fills"]["tier2"] == "#1d3557" and got["hide"] == ["confetti"], "colours normalised, unknown decor dropped")
+    check("evil" not in got["items"][0] and got["items"][0]["x"] == 205.0, "unknown item fields dropped, numbers rounded")
+    check(got["items"][1]["text"] == "Mia  30", "line separators removed from text")
+    bad_cases = {
+        "unknown part": {**cake, "fills": {"evil": "#ffffff"}},
+        "bad colour": {**cake, "fills": {"tier1": "red"}},
+        "bad page colour key": {**cake, "page": {"script": "#ffffff"}},
+        "unknown sticker": {**cake, "items": [{"t": "sticker", "k": "bomb", "x": 1, "y": 1, "c": "#ffffff"}]},
+        "string number": {**cake, "items": [{"t": "sticker", "k": "heart", "x": "1e9", "y": 1, "c": "#ffffff"}]},
+        "empty text": {**cake, "items": [{"t": "text", "text": "\u2028 ", "x": 1, "y": 1, "f": "script", "c": "#ffffff"}]},
+        "unknown font": {**cake, "items": [{"t": "text", "text": "x", "x": 1, "y": 1, "f": "comic", "c": "#ffffff"}]},
+        "too many items": {**cake, "items": [{"t": "sticker", "k": "heart", "x": 1, "y": 1, "c": "#ffffff"}] * 151},
+        "stroke too long": {**cake, "items": [{"t": "stroke", "p": [1] * 2402, "w": 3, "c": "#ffffff"}]},
+        "odd stroke": {**cake, "items": [{"t": "stroke", "p": [1, 2, 3], "w": 3, "c": "#ffffff"}]},
+        "unknown style": {**cake, "style": "../../etc"},
+        "no name": {**cake, "name": "  "},
+        "not a dict": [1, 2, 3],
+    }
+    for label, bad in bad_cases.items():
+        st, j = c.post_json("/admin/api/cakes/save", {"cake": bad}, csrf=csrf)
+        check(st == 400 and j.get("ok") is False, f"rejected: {label}")
+    st, j = c.post_json("/admin/api/cakes/save", None, csrf=csrf, raw=b"{not json")
+    check(st == 400, "invalid JSON body -> 400")
+    check(sorted(os.listdir(os.path.join(state, "cakes"))) == ["mias-torte.json"], "no files from rejected saves")
+    st, j = c.post_json("/admin/api/cakes/save", {"cake": cake, "id": "mias-torte", "copy": True}, csrf=csrf)
+    check(j.get("ok") and j.get("id") == "mias-torte-2", "save as copy -> mias-torte-2")
+
+    st, j = c.post_json("/admin/api/cakes/mias-torte/live", {}, csrf=csrf)
+    check(st == 200 and j.get("ok"), f"painted cake put live ({j.get('message')})")
+    check(env_value(state, "CAKE_CUSTOM") == "mias-torte" and env_value(state, "DESIGN") == "default", "site.env: CAKE_CUSTOM + DESIGN")
+    cj = open(os.path.join(web, secret, "custom.js"), encoding="utf-8").read()
+    check(cj.startswith("window.BDAY_CUSTOM = {") and "Mias Torte" in cj and "<script>" not in cj, "custom.js published with the cake")
+    st, j = c.post_json("/admin/api/cakes/save", {"cake": {**cake, "name": "Mias Torte v2"}, "id": "mias-torte"}, csrf=csrf)
+    check(j.get("ok") and "veröffentlicht" in j.get("message", ""), "saving the live cake republishes it")
+    check("Mias Torte v2" in open(os.path.join(web, secret, "custom.js"), encoding="utf-8").read(), "live custom.js updated")
+    _, html = c.dashboard()
+    check('id="eigene-torten"' in html and html.count('class="ct-thumb"') == 2, "dashboard lists both painted cakes")
+    check("Gerade ist deine gemalte Torte" in html, "Torte & Farben says a painted cake is live")
+    c.post("/admin/cakes/delete", {"csrf": csrf, "id": "mias-torte"})
+    check(os.path.isfile(saved_file), "the live cake cannot be deleted")
+    c.post("/admin/cakes/delete", {"csrf": csrf, "id": "mias-torte-2"})
+    check(not os.path.exists(os.path.join(state, "cakes", "mias-torte-2.json")), "other cake deleted")
+
+    before = open(os.path.join(state, "site.env")).read()
+    st, h, _ = c.post("/admin/cakes/preview", {"csrf": csrf, "cake": json.dumps({**cake, "name": "Ungespeichert"})})
+    pjs = open(os.path.join(preview, "default", "custom.js"), encoding="utf-8").read()
+    check(st == 303 and h.get("Location") == "/admin/preview/default/" and "Ungespeichert" in pjs, "preview of an unsaved painted cake")
+    check(open(os.path.join(state, "site.env")).read() == before, "preview saved nothing")
+    st, _, body = c.post("/admin/cakes/preview", {"csrf": csrf, "cake": "{\"name\": 1}"})
+    check(st == 400, "preview of an invalid cake -> 400")
+
+    c.post("/admin/cake", {"csrf": csrf, "CAKE_STYLE": "drip", "PALETTE": "minze", "PALETTE_SCOPE": "page"})
+    check(env_value(state, "CAKE_CUSTOM") == "" and
+          open(os.path.join(web, secret, "custom.js"), encoding="utf-8").read().strip() == "window.BDAY_CUSTOM = null;",
+          "Torte & Farben switches back to a style (custom.js = null)")
+    c.post("/admin/cakes/live", {"csrf": csrf, "id": "mias-torte"})
+    check(env_value(state, "CAKE_CUSTOM") == "mias-torte", "dashboard 'Live schalten' works")
+    c.post("/admin/cake", {"csrf": csrf, "CAKE_STYLE": "klassisch", "PALETTE": "salbei", "PALETTE_SCOPE": "page"})
+
+    print("Anonymous request bodies:")
+    st, _, _ = Client(base).req("POST", "/admin/login", b"a=&" * 7000, "application/x-www-form-urlencoded")
+    check(st == 413, "login body over 16 KB refused before parsing")
+    st, _, _ = Client(base).req("POST", "/admin/design/upload", b"a=&" * 100000, "application/x-www-form-urlencoded")
+    check(st == 303, "anonymous POST to a protected route is redirected without parsing")
 
     print("Link / domain:")
     c.post("/admin/link", {"csrf": csrf})
