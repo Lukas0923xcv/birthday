@@ -40,8 +40,13 @@ has_systemd() { [[ -d /run/systemd/system ]]; }
 # Parse site.env without executing it. Accepts KEY=value, KEY="value", KEY='value'.
 load_config() {
   [[ -f "$SITE_ENV" ]] || die "Config not found: $SITE_ENV (copy site.env.example to site.env and edit it)."
+  if [[ "$SITE_ENV" == "$STATE_DIR/site.env" && -L "$SITE_ENV" ]]; then die "$SITE_ENV must not be a symlink."; fi
+  if command -v iconv >/dev/null && ! iconv -f UTF-8 -t UTF-8 "$SITE_ENV" >/dev/null 2>&1; then
+    die "$SITE_ENV is not saved as UTF-8. Open the admin console and save once, or convert it: iconv -f CP1252 -t UTF-8 '$SITE_ENV' > /tmp/site.env && cat /tmp/site.env > '$SITE_ENV'"
+  fi
   HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS="" SECRET="" PHOTO_CAPTION="" NPM_IP="" DESIGN=""
   CAKE_STYLE="" PALETTE="" PALETTE_SCOPE="" HIDE_DECOR="" CUSTOM_COLORS="" CAKE_CUSTOM="" PAGE_LANG=""
+  REVEAL_AT="" REVEAL_TEXT="" MUSIC="" NOTIFY="" NOTIFY_URL="" PHOTO_AUTOPLAY="" TIMEZONE=""
   local line key val n=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
@@ -56,7 +61,7 @@ load_config() {
       val="${val:1:${#val}-2}"
     fi
     case "$key" in
-      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN|CAKE_STYLE|PALETTE|PALETTE_SCOPE|HIDE_DECOR|CUSTOM_COLORS|CAKE_CUSTOM|PAGE_LANG) printf -v "$key" '%s' "$val" ;;
+      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN|CAKE_STYLE|PALETTE|PALETTE_SCOPE|HIDE_DECOR|CUSTOM_COLORS|CAKE_CUSTOM|PAGE_LANG|REVEAL_AT|REVEAL_TEXT|MUSIC|NOTIFY|NOTIFY_URL|PHOTO_AUTOPLAY|TIMEZONE) printf -v "$key" '%s' "$val" ;;
       *) warn "$SITE_ENV:$n: unknown key $key (ignored)" ;;
     esac
   done < "$SITE_ENV"
@@ -95,6 +100,17 @@ load_config() {
   # Language of the page texts (designs with texts.json: "de" or "en").
   PAGE_LANG="${PAGE_LANG:-de}"
   [[ "$PAGE_LANG" =~ ^[a-z]{2}$ ]] || die "PAGE_LANG must be a language code like 'de' or 'en' (got '$PAGE_LANG')"
+  # Extras (all optional): countdown until REVEAL_AT, background music,
+  # photo slideshow autoplay, visit notifications (see the admin console).
+  [[ "$REVEAL_AT" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?([+-][0-9]{2}:[0-9]{2}|Z))?$ ]] \
+    || die "REVEAL_AT must look like 2026-12-24T00:00+01:00 or be empty (got '$REVEAL_AT')"
+  MUSIC="${MUSIC:-on}" NOTIFY="${NOTIFY:-off}" PHOTO_AUTOPLAY="${PHOTO_AUTOPLAY:-off}"
+  local k
+  for k in MUSIC NOTIFY PHOTO_AUTOPLAY; do
+    [[ "${!k}" == on || "${!k}" == off ]] || die "$k must be 'on' or 'off' (got '${!k}')"
+  done
+  [[ -z "$NOTIFY_URL" || "$NOTIFY_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$ ]] \
+    || die "NOTIFY_URL must be an https:// address like https://ntfy.sh/my-topic (got '$NOTIFY_URL')"
 }
 
 # Pick the design folder to build: BIRTHDAY_DESIGN_DIR (for testing a design
@@ -116,7 +132,7 @@ resolve_design() {
   if [[ -f "$SITE_SRC/design.json" ]]; then
     local bg
     bg="$(grep -oE '"icon_background"[[:space:]]*:[[:space:]]*"#[0-9A-Fa-f]{6}"' "$SITE_SRC/design.json" | grep -oE '#[0-9A-Fa-f]{6}' | head -n1 || true)"
-    [[ -n "$bg" ]] && ICON_BG="$bg"
+    if [[ -n "$bg" ]]; then ICON_BG="$bg"; fi
   fi
 }
 
@@ -131,7 +147,7 @@ read_npm_ip() {
   [[ -f "$SITE_ENV" ]] || return 0
   local v
   v="$(sed -nE 's/^[[:space:]]*NPM_IP[[:space:]]*=[[:space:]]*["'"'"']?([0-9.]+)["'"'"']?[[:space:]]*$/\1/p' "$SITE_ENV" | tail -n1)"
-  valid_ipv4 "$v" && printf '%s' "$v"
+  if valid_ipv4 "$v"; then printf '%s' "$v"; fi
 }
 
 # Perl program that fills in the placeholders (HTML-escaped).
@@ -156,13 +172,8 @@ BEGIN {
     ? qq{<img class="signature-img" src="$sig?v=$v{VERSION}" alt="– $v{YOUR_NAME}">}
     : "– $v{YOUR_NAME}";
 
-  # Optional photo (already processed: photo.jpg with known size).
-  my ($pw, $ph) = split / /, ($ENV{B_PHOTO_SIZE} // '');
-  $v{PHOTO} = $pw
-    ? qq{<figure class="photo"><img src="photo.jpg?v=$v{VERSION}" width="$pw" height="$ph" alt="Foto"}
-      . qq{ decoding="async">} . (length $v{PHOTO_CAPTION} ? qq{<figcaption>$v{PHOTO_CAPTION}</figcaption>} : '')
-      . qq{</figure>}
-    : '';
+  # Photo(s): HTML built and escaped by EXTRAS_PY (one photo or a slideshow).
+  $v{PHOTO} = $ENV{B_PHOTO_HTML} // '';
 
   # Optional long letter (letter.txt): blank line = new paragraph, newline = <br>.
   my $l = $ENV{B_LETTER} // '';
@@ -215,6 +226,88 @@ with open(js_path, "w", encoding="utf-8") as f:
     f.write("window.BDAY_TEXTS = " + json.dumps(vals, ensure_ascii=True) + ";\n")
 PYTHON
 
+# Python program for the photo block and the page extras.
+#   photos OUT VERSION PHOTOS_JSON LEGACY_SIZE -> prints the __PHOTO__ HTML
+#     (copies $CONFIG_DIR/photos/<id>.jpg; one photo = a polaroid, more = a slideshow)
+#   extras OUT VERSION EXTRAS_DIR -> extras-config.js + extras.js/.css and
+#     their tags in index.html, only if an extra is in use.
+read -r -d '' EXTRAS_PY <<'PYTHON' || true
+import html, json, os, re, shutil, sys
+mode, out, version = sys.argv[1:4]
+env = os.environ
+lang = env.get("B_LANG", "de")
+def esc(s):
+    return html.escape(s, quote=True).replace("__", "_&#95;")
+if mode == "photos":
+    photos_json, legacy_size = sys.argv[4:6]
+    items = []
+    if photos_json:
+        with open(photos_json, encoding="utf-8") as f:
+            data = json.load(f)
+        for it in (data.get("items") or [])[:12] if isinstance(data, dict) else []:
+            if not isinstance(it, dict):
+                continue
+            pid = str(it.get("id", ""))
+            src = os.path.join(os.path.dirname(photos_json), pid + ".jpg")
+            if not re.fullmatch(r"[a-z0-9]{8,32}", pid) or os.path.islink(src) or not os.path.isfile(src):
+                print(f"[warn] photo {pid!r} is missing, skipped", file=sys.stderr)
+                continue
+            os.makedirs(os.path.join(out, "photos"), exist_ok=True)
+            shutil.copyfile(src, os.path.join(out, "photos", pid + ".jpg"))
+            w, h = it.get("w"), it.get("h")
+            size = (w, h) if isinstance(w, int) and isinstance(h, int) and 0 < w < 20000 and 0 < h < 20000 else None
+            items.append((f"photos/{pid}.jpg", size, str(it.get("caption") or "")[:200]))
+    elif legacy_size:
+        w, h = (int(x) for x in legacy_size.split())
+        items.append(("photo.jpg", (w, h), env.get("B_PHOTO_CAPTION", "")))
+    word = "Foto" if lang == "de" else "Photo"
+    def fig(src, size, cap, alt, lazy):
+        dims = f' width="{size[0]}" height="{size[1]}"' if size else ""
+        more = ' loading="lazy"' if lazy else ""
+        cap = f"<figcaption>{esc(cap)}</figcaption>" if cap.strip() else ""
+        return f'<figure class="photo"><img src="{src}?v={esc(version)}"{dims} alt="{esc(alt)}" decoding="async"{more}>{cap}</figure>'
+    if len(items) == 1:
+        print(fig(*items[0], word, False), end="")
+    elif items:
+        n = len(items)
+        slides = "".join(f'<div class="bday-slide">{fig(src, size, cap, f"{word} {i}/{n}", i > 1)}</div>'
+                         for i, (src, size, cap) in enumerate(items, 1))
+        label = f"{n} Fotos: wischen zum Blättern" if lang == "de" else f"{n} photos: swipe to browse"
+        print(f'<div class="bday-photos" data-count="{n}"><div class="bday-track" tabindex="0" role="group" '
+              f'aria-label="{esc(label)}">{slides}</div></div>', end="")
+elif mode == "extras":
+    extras_dir = sys.argv[4]
+    page_path = os.path.join(out, "index.html")
+    with open(page_path, encoding="utf-8") as f:
+        page = f.read()
+    reveal, music = env.get("B_REVEAL_AT", ""), env.get("B_MUSIC_FILE", "")
+    notify = env.get("B_NOTIFY") == "on" and env.get("BIRTHDAY_PREVIEW") != "1"
+    slides = 'class="bday-photos"' in page
+    if not (reveal or music or notify or slides):
+        sys.exit(0)
+    cfg = {"lang": lang, "reveal": reveal or None, "revealText": env.get("B_REVEAL_TEXT") or None,
+           "name": env.get("B_HER_NAME", ""), "music": f"{music}?v={version}" if music else None,
+           "notify": notify, "autoplay": env.get("B_PHOTO_AUTOPLAY") == "on", "preview": env.get("BIRTHDAY_PREVIEW") == "1"}
+    with open(os.path.join(out, "extras-config.js"), "w", encoding="utf-8") as f:
+        f.write("window.BDAY_EXTRAS = " + json.dumps(cfg, ensure_ascii=True) + ";\n"
+                "(function () {\n"
+                "  var r = window.BDAY_EXTRAS.reveal && Date.parse(window.BDAY_EXTRAS.reveal);\n"
+                "  if (r && Date.now() < r) document.documentElement.classList.add('bday-locked');\n"
+                "})();\n")
+    for name in ("extras.js", "extras.css"):
+        shutil.copyfile(os.path.join(extras_dir, name), os.path.join(out, name))
+    v = esc(version)
+    head = (f'<link rel="stylesheet" href="extras.css?v={v}">\n'
+            f'<script src="extras-config.js?v={v}"></script>\n')
+    tail = f'<script src="extras.js?v={v}" defer></script>\n'
+    m = re.search(r"</head\s*>", page, re.I)
+    page = page[:m.start()] + head + page[m.start():] if m else head + page
+    ends = [m.start() for m in re.finditer(r"</body\s*>", page, re.I)]
+    page = page[:ends[-1]] + tail + page[ends[-1]:] if ends else page + tail
+    with open(page_path, "w", encoding="utf-8") as f:
+        f.write(page)
+PYTHON
+
 # build_site OUT_DIR  -> writes the finished site into OUT_DIR, sets VERSION.
 # Builds the active design (see resolve_design): every file of the design is
 # copied, placeholders are filled in index.html only, og.svg/favicon.svg are
@@ -240,13 +333,33 @@ build_site() {
     fi
   fi
 
-  # Optional photo: photo.jpg/.jpeg/.png/.webp next to site.env. It is rotated
-  # upright, scaled to at most 1400 px and stripped of ALL metadata (EXIF incl.
-  # GPS location) before it is published.
-  local photo_src="" ext
-  for ext in jpg jpeg png webp; do
-    if [[ -f "$CONFIG_DIR/photo.$ext" ]]; then photo_src="$CONFIG_DIR/photo.$ext"; break; fi
-  done
+  # Photos: $CONFIG_DIR/photos/ (admin console; already scaled and stripped
+  # of all metadata on upload; two or more become a slideshow).
+  # Otherwise the single photo.jpg/.jpeg/.png/.webp next to site.env: it is
+  # rotated upright, scaled to at most 1400 px and stripped of ALL metadata
+  # (EXIF incl. GPS location) before it is published.
+  command -v python3 >/dev/null || die "python3 not found (apt install python3)."
+  local photos_json="" photo_src="" ext
+  if [[ -f "$CONFIG_DIR/photos/photos.json" && ! -L "$CONFIG_DIR/photos/photos.json" && ! -L "$CONFIG_DIR/photos" ]] \
+     && grep -q '"id"' "$CONFIG_DIR/photos/photos.json"; then
+    photos_json="$CONFIG_DIR/photos/photos.json"
+    log "Using photos from $CONFIG_DIR/photos"
+  else
+    for ext in jpg jpeg png webp; do
+      if [[ -f "$CONFIG_DIR/photo.$ext" ]]; then photo_src="$CONFIG_DIR/photo.$ext"; break; fi
+    done
+  fi
+  # Background music (admin console: Fotos & Musik), unless MUSIC=off.
+  local music_src=""
+  if [[ "$MUSIC" == on ]]; then
+    for ext in mp3 m4a ogg; do
+      if [[ -f "$CONFIG_DIR/music.$ext" && ! -L "$CONFIG_DIR/music.$ext" ]]; then music_src="$CONFIG_DIR/music.$ext"; break; fi
+    done
+  fi
+  if [[ -n "$music_src" ]]; then
+    (( $(stat -c %s "$music_src") <= 15000000 )) || die "$music_src is larger than 15 MB, please use a smaller file."
+    log "Using music $music_src"
+  fi
   if [[ -n "$photo_src" ]]; then
     IM="$(imagemagick_cmd)" || die "Found $photo_src but ImageMagick is missing (apt install imagemagick)."
     log "Using photo $photo_src (metadata will be removed)"
@@ -292,6 +405,10 @@ build_site() {
       if [[ -f "$LETTER_FILE" ]]; then cat "$LETTER_FILE"; fi
       if [[ -n "$sig_src" ]]; then cat "$sig_src"; fi
       if [[ -n "$photo_src" ]]; then cat "$photo_src"; fi
+      if [[ -n "$photos_json" ]]; then cat "$photos_json" "$CONFIG_DIR"/photos/*.jpg 2>/dev/null || true; fi
+      if [[ -n "$music_src" ]]; then cat "$music_src"; fi
+      cat "$REPO_DIR/extras/extras.js" "$REPO_DIR/extras/extras.css"
+      printf '%s\0' "$REVEAL_AT" "$REVEAL_TEXT" "$MUSIC" "$NOTIFY" "$PHOTO_AUTOPLAY" "${BIRTHDAY_PREVIEW:-}"
       if [[ -n "$custom_file" ]]; then cat "$custom_file"; fi
       if [[ -n "$texts_file" ]]; then cat "$texts_file"; fi
       printf '%s\0' "$PAGE_LANG"
@@ -305,23 +422,40 @@ build_site() {
   # docs. Regular files only: symlinks are never followed or copied.
   (cd "$SITE_SRC" && find . -type f ! -path './index.html' ! -path './design.json' ! -name '*.md' ! -name '.*' -print0 \
     | tar --null -T - -cf -) | tar -C "$out" --no-same-owner -xf -
-  if [[ -n "$sig_src" ]]; then cp "$sig_src" "$out/$sig_name"; fi
-  local photo_size=""
+  if [[ -n "$sig_src" ]]; then
+    # Like the photo: upright and without EXIF/GPS (a phone photo of the signature).
+    IM="$(imagemagick_cmd)" || die "Found $sig_src but ImageMagick is missing (apt install imagemagick)."
+    "$IM" "$sig_src" -auto-orient -strip "$out/$sig_name" || die "Could not process $sig_src"
+  fi
+  local photo_size="" photo_html=""
   if [[ -n "$photo_src" ]]; then
     "$IM" "$photo_src" -auto-orient -resize '1400x1400>' -strip -interlace Plane -quality 82 "$out/photo.jpg" \
       || die "Could not process $photo_src"
     photo_size="$("$IM" "$out/photo.jpg" -format '%w %h' info:)"
   fi
+  photo_html="$(B_LANG="$PAGE_LANG" B_PHOTO_CAPTION="$PHOTO_CAPTION" \
+    python3 -I -c "$EXTRAS_PY" photos "$out" "$VERSION" "$photos_json" "$photo_size")" \
+    || die "Could not prepare the photos."
+  local music_name=""
+  if [[ -n "$music_src" ]]; then
+    music_name="music.${music_src##*.}"
+    cp "$music_src" "$out/$music_name"
+  fi
 
   local letter=""
   if [[ -f "$LETTER_FILE" ]]; then
-    letter="$(cat "$LETTER_FILE")"
+    if command -v iconv >/dev/null && ! iconv -f UTF-8 -t UTF-8 "$LETTER_FILE" >/dev/null 2>&1; then
+      warn "$LETTER_FILE is not UTF-8; reading it as Windows-1252 (save it as UTF-8 to silence this)."
+      letter="$(iconv -f CP1252 -t UTF-8 "$LETTER_FILE")"
+    else
+      letter="$(cat "$LETTER_FILE")"
+    fi
     log "Using letter from $LETTER_FILE"
   fi
 
   B_HER_NAME="$HER_NAME" B_YOUR_NAME="$YOUR_NAME" B_MESSAGE="$MESSAGE" \
   B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" B_LETTER="$letter" B_PS="$PS" B_SIGNATURE_FILE="$sig_name" \
-  B_SECRET="$SECRET" B_PHOTO_CAPTION="$PHOTO_CAPTION" B_PHOTO_SIZE="$photo_size" \
+  B_SECRET="$SECRET" B_PHOTO_CAPTION="$PHOTO_CAPTION" B_PHOTO_HTML="$photo_html" \
   B_CAKE_STYLE="$CAKE_STYLE" B_PALETTE="$PALETTE" B_PALETTE_SCOPE="$PALETTE_SCOPE" \
   B_HIDE_DECOR="$HIDE_DECOR" B_CUSTOM_COLORS="$CUSTOM_COLORS" \
     perl -pe "$SUBST_PERL" "$SITE_SRC/index.html" > "$out/index.html"
@@ -331,6 +465,11 @@ build_site() {
       "$SITE_SRC/texts.json" "$out/index.html" "$out/texts.js" "$texts_file" "$PAGE_LANG" \
       || die "Could not fill in the page texts ($SITE_SRC/texts.json)."
   fi
+
+  B_LANG="$PAGE_LANG" B_HER_NAME="$HER_NAME" B_REVEAL_AT="$REVEAL_AT" B_REVEAL_TEXT="$REVEAL_TEXT" \
+  B_MUSIC_FILE="$music_name" B_NOTIFY="$NOTIFY" B_PHOTO_AUTOPLAY="$PHOTO_AUTOPLAY" \
+    python3 -I -c "$EXTRAS_PY" extras "$out" "$VERSION" "$REPO_DIR/extras" \
+    || die "Could not add the page extras (countdown, music, slideshow)."
 
   if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|HIDE_DECOR|CUSTOM_COLORS|PHOTO|LANG|T_[A-Z0-9_]+)__' "$out/index.html"; then
     die "Placeholder left in index.html after substitution: $(grep -oE '__[A-Z0-9_]+__' "$out/index.html" | sort -u | tr '\n' ' ')"
@@ -423,10 +562,11 @@ nginx_reload() {
 }
 
 check_title() {
-  local title code
+  local page title code
   for _ in 1 2 3 4 5; do
-    if title="$(curl -fsS --max-time 5 "http://127.0.0.1/$SECRET/" | grep -o '<title>[^<]*</title>')"; then
-      log "HTTP check OK: $title"
+    if page="$(curl -fsS --max-time 5 "http://127.0.0.1/$SECRET/")"; then
+      title="$(printf '%s' "$page" | tr '\n' ' ' | grep -oiE '<title[^>]*>[^<]*</title>' | head -n1 || true)"
+      log "HTTP check OK${title:+: $title}"
       for _ in 1 2 3 4 5; do  # right after a reload old workers may still answer
         code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1/)"
         [[ "$code" == "404" ]] && break
@@ -438,7 +578,7 @@ check_title() {
     fi
     sleep 1
   done
-  die "HTTP check failed: could not read <title> from http://127.0.0.1/$SECRET/"
+  die "HTTP check failed: http://127.0.0.1/$SECRET/ did not answer with a page"
 }
 
 # Generate the secret path once and store it in site.env.
@@ -476,7 +616,15 @@ ensure_service_user() {
 # signature.*) to STATE_DIR once. site.env and letter.txt in the repo become
 # symlinks, so "nano /opt/birthday/site.env" keeps working.
 migrate_config_to_state() {
-  mkdir -p "$STATE_DIR/designs" "$STATE_DIR/admin"
+  local l
+  for l in site.env letter.txt; do   # dangling links from a removed earlier install
+    if [[ -L "$REPO_DIR/$l" && ! -e "$REPO_DIR/$l" ]]; then
+      rm -f "$REPO_DIR/$l"
+      warn "Removed the stale link $REPO_DIR/$l (its target in $STATE_DIR is gone)"
+    fi
+  done
+  [[ -L "$STATE_DIR" ]] && die "$STATE_DIR must not be a symlink"
+  mkdir -p "$STATE_DIR/designs" "$STATE_DIR/admin" "$STATE_DIR/cakes"
   if [[ ! -f "$STATE_DIR/site.env" ]]; then
     [[ -f "$REPO_DIR/site.env" ]] || die "Config not found: $REPO_DIR/site.env (copy site.env.example to site.env and edit it)."
     log "Moving the config to $STATE_DIR (the admin console edits it there)"
@@ -508,36 +656,64 @@ ensure_preview_root() {
   if id "$SERVICE_USER" >/dev/null 2>&1; then chown "$SERVICE_USER:$SERVICE_USER" "$PREVIEW_ROOT"; fi
 }
 
-fix_state_perms() {
-  id "$SERVICE_USER" >/dev/null 2>&1 || return 0
-  chown -R "$SERVICE_USER:$SERVICE_USER" "$STATE_DIR"
-  chmod 750 "$STATE_DIR"
-  chmod 700 "$STATE_DIR/admin"
-  find "$STATE_DIR" -mindepth 1 -maxdepth 1 -type f -exec chmod 640 {} +
+# Run a command as the service user when we are root (and it exists).
+# Everything inside STATE_DIR and the web roots belongs to that user; doing the
+# work as that user means a symlink planted there can never make root read,
+# write, chmod or chown a file elsewhere.
+as_service() {
+  if [[ $EUID -eq 0 ]] && id "$SERVICE_USER" >/dev/null 2>&1; then
+    runuser -u "$SERVICE_USER" -- env -i PATH="$PATH" LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME="$STATE_DIR" \
+      STATE_DIR="$STATE_DIR" WEB_ROOT="$WEB_ROOT" PREVIEW_ROOT="$PREVIEW_ROOT" SITE_ENV="$SITE_ENV" \
+      SERVICE_USER="$SERVICE_USER" PYTHONDONTWRITEBYTECODE=1 "$@"
+  else
+    "$@"
+  fi
 }
 
-admin_configured() { [[ -f "$STATE_DIR/admin/auth.json" ]]; }
+fix_state_perms() {
+  id "$SERVICE_USER" >/dev/null 2>&1 || return 0
+  [[ -L "$STATE_DIR" ]] && die "$STATE_DIR must not be a symlink"
+  chown -hR "$SERVICE_USER:$SERVICE_USER" "$STATE_DIR"   # -h -R: never follows symlinks
+  chmod 750 "$STATE_DIR"
+  as_service bash -c 'chmod 700 "$1/admin" 2>/dev/null; find "$1" -mindepth 1 -maxdepth 1 -type f -exec chmod 640 {} +' _ "$STATE_DIR" || true
+}
 
-# One-time code needed to set the admin password on the first visit.
-ensure_setup_code() {
-  local f="$STATE_DIR/admin/setup-code" raw=""
-  admin_configured && return 0
-  [[ -s "$f" ]] && return 0
-  mkdir -p "$STATE_DIR/admin"
-  while [[ ${#raw} -lt 12 ]]; do
-    raw+="$(head -c 256 /dev/urandom | LC_ALL=C tr -dc 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789')"
-  done
-  printf '%s-%s-%s\n' "${raw:0:4}" "${raw:4:4}" "${raw:8:4}" > "$f"
-  chmod 600 "$f"
-  if id "$SERVICE_USER" >/dev/null 2>&1; then chown "$SERVICE_USER:$SERVICE_USER" "$f" "$STATE_DIR/admin"; fi
+# The web root belongs to the service user (the admin console publishes into it).
+prepare_web_root() {
+  id "$SERVICE_USER" >/dev/null 2>&1 || return 0
+  [[ -L "$WEB_ROOT" ]] && die "$WEB_ROOT must not be a symlink"
+  mkdir -p "$WEB_ROOT"
+  chown -hR "$SERVICE_USER:$SERVICE_USER" "$WEB_ROOT"
+  chmod 755 "$WEB_ROOT"
+}
+
+# Build + deploy. As root (install.sh, update-site.sh) the work runs as the
+# service user, so root never reads uploads or writes into the web root.
+publish_site() {
+  if [[ $EUID -eq 0 ]] && id "$SERVICE_USER" >/dev/null 2>&1; then
+    prepare_web_root
+    # Housekeeping after an update (renamed designs, photo list, first version).
+    as_service python3 -I "$REPO_DIR/admin/server.py" --migrate || warn "Admin housekeeping (--migrate) failed, continuing."
+    as_service bash "$REPO_DIR/scripts/publish.sh" || die "Building/publishing the site failed (see above)."
+    load_config   # the service user may have generated SECRET
+  else
+    deploy_site
+  fi
+}
+
+# One-time code for setting the admin password on the first visit; created and
+# read by the admin service itself (as the service user). Prints it, or nothing
+# once a password is set.
+setup_code() {
+  as_service python3 -I "$REPO_DIR/admin/server.py" --setup-code 2>/dev/null || true
 }
 
 print_admin_info() {
-  local domain
-  domain="$(sed -nE 's/^[[:space:]]*DOMAIN[[:space:]]*=[[:space:]]*["'"'"']?([^"'"'"']*)["'"'"']?[[:space:]]*$/\1/p' "$SITE_ENV" 2>/dev/null | tail -n1)"
-  printf '  \033[1mAdmin-Konsole:\033[0m         https://%s/admin/\n' "${domain:-DOMAIN}"
-  if ! admin_configured && [[ -s "$STATE_DIR/admin/setup-code" ]]; then
-    printf '  \033[1mSetup-Code:\033[0m            %s   (einmalig, für die erste Anmeldung)\n' "$(cat "$STATE_DIR/admin/setup-code")"
+  local code
+  code="$(setup_code)"
+  printf '  \033[1mAdmin-Konsole:\033[0m         https://%s/admin/\n' "${DOMAIN:-DOMAIN}"
+  if [[ -n "$code" ]]; then
+    printf '  \033[1mSetup-Code:\033[0m            %s   (einmalig, für die erste Anmeldung)\n' "$code"
   fi
   printf '\n'
 }
@@ -652,6 +828,13 @@ setup_ufw() {
   ufw default deny incoming  >/dev/null || return 1
   ufw default allow outgoing >/dev/null || return 1
   ufw allow 22/tcp >/dev/null || return 1
+  # NPM moved to another IP: remove the old port-80 rule, it would bypass NPM.
+  local old=""
+  if [[ -f "$FW_MARKER" ]]; then old="$(sed -n 2p "$FW_MARKER")"; fi
+  if [[ -n "$old" && "$old" != "$NPM_IP" ]] && valid_ipv4 "$old"; then
+    ufw --force delete allow from "$old" to any port 80 proto tcp >/dev/null 2>&1 || true
+    log "Removed the port-80 rule for the old NPM_IP $old"
+  fi
   ufw allow from "$NPM_IP" to any port 80 proto tcp >/dev/null || return 1
   ufw --force enable >/dev/null 2>&1 || return 1
   ufw status 2>/dev/null | grep -q '^Status: active' || return 1

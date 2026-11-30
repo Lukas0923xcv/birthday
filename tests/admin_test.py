@@ -74,7 +74,7 @@ class Client:
             buf = io.BytesIO()
             for k, v in fields.items():
                 buf.write(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
-            for k, (fn, data) in files.items():
+            for k, (fn, data) in (files.items() if isinstance(files, dict) else files):
                 buf.write(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"; filename="{fn}"\r\n'
                           f'Content-Type: application/octet-stream\r\n\r\n'.encode())
                 buf.write(data)
@@ -93,9 +93,16 @@ class Client:
         except ValueError:
             return st, body
 
-    def dashboard(self):
-        st, _, body = self.get("/admin/")
+    def dashboard(self, tab=None):
+        st, _, body = self.get("/admin/" if tab is None else f"/admin/?tab={tab}")
         return st, body.decode()
+
+    def dashboard_all(self):
+        """All tabs of the console in one string (flash messages come with the first)."""
+        st, html = self.dashboard()
+        for tab in ("texte", "medien", "torte", "design", "extras", "system"):
+            html += self.dashboard(tab)[1]
+        return st, html
 
     def csrf(self):
         _, html = self.dashboard()
@@ -166,7 +173,7 @@ def run(base, state, web, preview):
     secret = "TestSecretTestSecret1234"
 
     print("Setup:")
-    st, html = c.dashboard()
+    st, html = c.dashboard_all()
     check(st == 200 and "Admin einrichten" in html, "first visit shows the setup form")
     code = open(os.path.join(state, "admin", "setup-code")).read().strip()
     check(re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}", code) is not None, f"setup code generated ({code})")
@@ -184,7 +191,7 @@ def run(base, state, web, preview):
     check(os.path.exists(os.path.join(state, "admin", "auth.json")), "auth.json written")
     check(not os.path.exists(os.path.join(state, "admin", "setup-code")), "setup code deleted after use")
     check(oct(os.stat(os.path.join(state, "admin", "auth.json")).st_mode)[-3:] == "600", "auth.json is 0600")
-    st, html = c.dashboard()
+    st, html = c.dashboard_all()
     check(st == 200 and "Speichern &amp; veröffentlichen" in html, "logged in after setup, dashboard shown")
     st, _, _ = c.get("/admin/_auth")
     check(st == 204, "preview auth check says 204 with a session")
@@ -200,8 +207,11 @@ def run(base, state, web, preview):
     check(st == 403, "wrong password rejected")
     st, _, _ = other.post("/admin/login", {"password": "geheim-geheim"})
     check(st == 303, "right password accepted")
-    cookie = [ck for ck in other.jar][0]
+    cookie = [ck for ck in other.jar if ck.name == "bday_admin"][0]
     check(cookie.path == "/admin/" and cookie.has_nonstandard_attr("HttpOnly"), "cookie path /admin/, HttpOnly")
+    dev = [ck for ck in other.jar if ck.name == "bday_dev"]
+    check(len(dev) == 1 and dev[0].path == "/" and dev[0].has_nonstandard_attr("HttpOnly")
+          and dev[0].expires and dev[0].expires > time.time() + 300 * 86400, "known-device cookie set (path /, long-lived)")
     st, _, body = c.post("/admin/settings", {"csrf": "wrong", "HER_NAME": "X", "YOUR_NAME": "Y", "CANDLES": "3"})
     check(st == 403, "POST without the right CSRF token rejected")
     st, _, _ = c.post("/admin/logout", {"csrf": c.csrf()}, headers={"Origin": "https://evil.example"})
@@ -216,7 +226,7 @@ def run(base, state, web, preview):
         "MESSAGE": "Zeile eins\r\nZeile \"zwei\"", "PS": "Ein P.S.", "LETTER": "Absatz eins.\n\nAbsatz zwei\nmit Umbruch.",
     })
     check(st == 303, "settings saved")
-    st, html = c.dashboard()
+    st, html = c.dashboard_all()
     check(any(k == "ok" for k, _ in c.flashes(html)), f"success message shown {c.flashes(html)}")
     idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
     check("Alles Gute, <span class=\"nowrap\">Lea &lt;3!" in idx, "name HTML-escaped in the published page")
@@ -228,32 +238,60 @@ def run(base, state, web, preview):
     check(env_value(state, "CANDLES") == "7", "site.env updated in place")
     before = open(os.path.join(state, "site.env")).read()
     st, _, _ = c.post("/admin/settings", {"csrf": csrf, "HER_NAME": "", "YOUR_NAME": "Sam", "CANDLES": "99"})
-    _, html = c.dashboard()
+    _, html = c.dashboard_all()
     check(any(k == "error" for k, _ in c.flashes(html)), "invalid values rejected with a message")
     check(open(os.path.join(state, "site.env")).read() == before, "site.env untouched after invalid input")
     check("# Copy to site.env" in before, "comments in site.env kept")
 
-    print("Photo / signature:")
+    print("Photos / signature:")
     png = subprocess.run(["convert", "-size", "300x200", "xc:#c08090", "png:-"], stdout=subprocess.PIPE, check=True).stdout
     jpg = subprocess.run(["convert", "-size", "200x80", "xc:white", "-fill", "black", "-draw", "line 10,40 190,40",
                           "jpg:-"], stdout=subprocess.PIPE, check=True).stdout
-    st, _, _ = c.post("/admin/photo", {"csrf": csrf, "PHOTO_CAPTION": "Sommer 2025"}, {"file": ("bild.png", png)})
-    check(st == 303 and os.path.exists(os.path.join(state, "photo.png")), "photo uploaded")
+    # A JPEG with an EXIF block (like a phone photo with GPS data).
+    tiff = b"II*\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    app1 = b"Exif\x00\x00" + tiff
+    exif_jpg = jpg[:2] + b"\xff\xe1" + (len(app1) + 2).to_bytes(2, "big") + app1 + jpg[2:]
+    st, _, _ = c.post("/admin/photos/add", {"csrf": csrf}, [("file", ("bild.png", png)), ("file", ("handy.jpg", exif_jpg))])
+    photos = json.load(open(os.path.join(state, "photos", "photos.json")))["items"]
+    check(st == 303 and len(photos) == 2, f"two photos uploaded at once ({len(photos)})")
+    stored = [open(os.path.join(state, "photos", p["id"] + ".jpg"), "rb").read() for p in photos]
+    check(all(b[:3] == b"\xff\xd8\xff" and b"Exif" not in b for b in stored), "stored as JPEG without EXIF")
+    check(photos[0]["w"] == 300 and photos[0]["h"] == 200, "photo size recorded")
     idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
-    check('class="photo"' in idx and "<figcaption>Sommer 2025</figcaption>" in idx, "photo + caption published")
-    check(os.path.exists(os.path.join(web, secret, "photo.jpg")), "photo.jpg in web root")
-    st, _, body = c.get("/admin/file/photo")
-    check(st == 200 and body == png, "photo preview served to the admin")
-    st, _, _ = c.post("/admin/photo", {"csrf": csrf, "PHOTO_CAPTION": ""}, {"file": ("x.heic", b"\x00\x00\x00 ftypheic" + b"0" * 50)})
+    check('class="bday-photos" data-count="2"' in idx and idx.count('class="bday-slide"') == 2, "two photos become a slideshow")
+    check(all(os.path.exists(os.path.join(web, secret, "photos", p["id"] + ".jpg")) for p in photos), "photos published")
+    check('<link rel="stylesheet" href="extras.css?v=' in idx and '<script src="extras.js?v=' in idx
+          and os.path.exists(os.path.join(web, secret, "extras.js")), "extras (slideshow script) added to the page")
+    check(b"Exif" not in open(os.path.join(web, secret, "photos", photos[1]["id"] + ".jpg"), "rb").read(),
+          "published photo has no EXIF")
+    st, _, body = c.get(f"/admin/file/photos/{photos[0]['id']}.jpg")
+    check(st == 200 and body == stored[0], "photo preview served to the admin")
+    ids = [p["id"] for p in photos]
+    st, _, _ = c.post("/admin/photos", {"csrf": csrf, f"cap_{ids[0]}": "Sommer <2025>", f"cap_{ids[1]}": "Am See",
+                                        "PHOTO_AUTOPLAY": "on", "action": f"down:{ids[0]}"})
+    photos = json.load(open(os.path.join(state, "photos", "photos.json")))["items"]
+    check([p["id"] for p in photos] == ids[::-1], "photo moved back")
+    check([p["caption"] for p in photos] == ["Am See", "Sommer <2025>"], "captions saved with the move")
+    idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
+    check("<figcaption>Sommer &lt;2025&gt;</figcaption>" in idx, "caption escaped on the page")
+    cfgjs = open(os.path.join(web, secret, "extras-config.js"), encoding="utf-8").read()
+    check('"autoplay": true' in cfgjs, "slideshow autoplay switched on")
+    st, _, _ = c.post("/admin/photos/add", {"csrf": csrf}, {"file": ("x.heic", b"\x00\x00\x00 ftypheic" + b"0" * 50)})
     _, html = c.dashboard()
     check(any("HEIC" in t for k, t in c.flashes(html) if k == "error"), "non-image (HEIC) rejected")
-    check(os.path.exists(os.path.join(state, "photo.png")), "old photo kept after a rejected upload")
-    st, _, _ = c.post("/admin/signature", {"csrf": csrf}, {"file": ("sig.jpg", jpg)})
+    check(len(json.load(open(os.path.join(state, "photos", "photos.json")))["items"]) == 2, "photos kept after a rejected upload")
+    st, _, _ = c.post("/admin/photos", {"csrf": csrf, "action": f"delete:{ids[1]}"})
+    idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
+    check('class="bday-photos"' not in idx and idx.count('class="photo"') == 1, "one photo left: a polaroid again")
+    check(not os.path.exists(os.path.join(state, "photos", ids[1] + ".jpg")), "deleted photo file removed")
+    check("extras.js" not in idx, "no extras on the page when none is in use")
+    st, _, _ = c.post("/admin/signature", {"csrf": csrf}, {"file": ("sig.jpg", exif_jpg)})
     idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
     check('class="signature-img" src="signature.jpg' in idx, "signature published")
-    st, _, _ = c.post("/admin/photo/delete", {"csrf": csrf})
+    check(b"Exif" not in open(os.path.join(web, secret, "signature.jpg"), "rb").read(), "published signature has no EXIF")
+    st, _, _ = c.post("/admin/photos", {"csrf": csrf, "action": f"delete:{ids[0]}"})
     idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
-    check(not os.path.exists(os.path.join(state, "photo.png")) and 'class="photo"' not in idx, "photo removed")
+    check('class="photo"' not in idx, "last photo removed")
 
     print("Designs:")
     st, h, data = c.get("/admin/design/download/default.zip")
@@ -264,7 +302,7 @@ def run(base, state, web, preview):
 
     def upload(zbytes, name="test.zip", activate="1"):
         c.post("/admin/design/upload", {"csrf": csrf, "activate": activate}, {"file": (name, zbytes)})
-        return c.flashes(c.dashboard()[1])
+        return c.flashes(c.dashboard_all()[1])
 
     def rejected(fl, needle):
         return any(k == "error" and needle in t for k, t in fl)
@@ -312,23 +350,23 @@ def run(base, state, web, preview):
     check(os.path.exists(os.path.join(web, secret, "apple-touch-icon.png")), "apple-touch-icon rendered from favicon.svg")
     check(not os.path.exists(os.path.join(web, secret, "design.json")), "design.json not published")
     check(not os.path.exists(os.path.join(state, "designs", "eigenes-design", "__MACOSX")), "__MACOSX skipped")
-    st, html = c.dashboard()
+    st, html = c.dashboard_all()
     check("Eigenes Design" in html and '<span class="badge">aktiv</span>' in html, "design listed as active")
 
-    fl = (c.post("/admin/design/delete", {"csrf": csrf, "id": "eigenes-design"}), c.flashes(c.dashboard()[1]))[1]
+    fl = (c.post("/admin/design/delete", {"csrf": csrf, "id": "eigenes-design"}), c.flashes(c.dashboard_all()[1]))[1]
     check(any(k == "error" for k, _ in fl), "active design cannot be deleted")
     c.post("/admin/design/activate", {"csrf": csrf, "id": "default"})
     idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
     check(env_value(state, "DESIGN") == "default" and 'id="envelope"' in idx, "switched back to the default design")
     c.post("/admin/design/delete", {"csrf": csrf, "id": "eigenes-design"})
     check(not os.path.exists(os.path.join(state, "designs", "eigenes-design")), "inactive design deleted")
-    fl = (c.post("/admin/design/delete", {"csrf": csrf, "id": "default"}), c.flashes(c.dashboard()[1]))[1]
+    fl = (c.post("/admin/design/delete", {"csrf": csrf, "id": "default"}), c.flashes(c.dashboard_all()[1]))[1]
     check(any(k == "error" for k, _ in fl) and os.path.isdir(os.path.join(REPO, "site")), "default design cannot be deleted")
     st, _, _ = c.get("/admin/design/download/..%2F..%2Fetc.zip")
     check(st == 404, "download path traversal -> 404")
 
     print("Built-in designs / preview:")
-    _, html = c.dashboard()
+    _, html = c.dashboard_all()
     for name in ("Klassisch", "Sternenhimmel", "Luftballons"):
         check(name in html, f"built-in design {name} listed")
     check(html.count('action="/admin/design/delete"') == 0, "no delete button for built-in designs")
@@ -355,7 +393,7 @@ def run(base, state, web, preview):
     print("Cake styles / palettes:")
     opts = __import__("json").load(open(os.path.join(REPO, "site", "options.json"), encoding="utf-8"))
     check(len(opts["styles"]) >= 10 and len(opts["palettes"]) >= 15, f"{len(opts['styles'])} styles x {len(opts['palettes'])} palettes")
-    _, html = c.dashboard()
+    _, html = c.dashboard_all()
     check('id="torte"' in html and 'id="gallery"' in html and html.count('<details class="g-group"') == 3,
           "Torte & Farben section with 3 collapsed gallery groups")
     check("<details class=\"g-group\" open" not in html, "gallery groups closed by default")
@@ -375,7 +413,7 @@ def run(base, state, web, preview):
           "saved in site.env")
     before = open(os.path.join(state, "site.env")).read()
     c.post("/admin/cake", {"csrf": csrf, "CAKE_STYLE": "gibtsnicht", "PALETTE": "lavendel", "PALETTE_SCOPE": "page"})
-    _, html = c.dashboard()
+    _, html = c.dashboard_all()
     check(any(k == "error" for k, _ in c.flashes(html)) and open(os.path.join(state, "site.env")).read() == before,
           "unknown style rejected, nothing saved")
     c.post("/admin/cake", {"csrf": csrf, "CAKE_STYLE": "drip", "PALETTE": "x\"><script>", "PALETTE_SCOPE": "page"})
@@ -390,14 +428,14 @@ def run(base, state, web, preview):
           "preview does not save anything")
     check(not [f for f in os.listdir(preview) if f.startswith(".")], "no temporary files left in the preview root")
     c.post("/admin/design/activate", {"csrf": csrf, "id": "luftballons"})
-    _, html = c.dashboard()
+    _, html = c.dashboard_all()
     check('name="activate_default"' in html, "with another design active, the cake form offers to switch to Klassisch")
     c.post("/admin/cake", {"csrf": csrf, "CAKE_STYLE": "naked", "PALETTE": "erdbeere", "PALETTE_SCOPE": "page", "activate_default": "1"})
     idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
     check(env_value(state, "DESIGN") == "default" and 'data-cake="naked"' in idx, "saving the cake switches back to Klassisch")
 
     print("Decoration / own colours:")
-    _, html = c.dashboard()
+    _, html = c.dashboard_all()
     check(html.count('name="decor_') - 1 == len(opts["decor"]) and html.count('type="color"') == len(opts["colors"]),
           f"{len(opts['decor'])} decoration switches and {len(opts['colors'])} colour pickers")
     check('id="own-colors">' in html, "own colours collapsed while none are set")
@@ -411,7 +449,7 @@ def run(base, state, web, preview):
           "only ticked own colours published (lower-cased)")
     check(env_value(state, "HIDE_DECOR") == "flowers,letterflower" and "top=#123abc" in (env_value(state, "CUSTOM_COLORS") or ""),
           "saved as HIDE_DECOR / CUSTOM_COLORS")
-    _, html = c.dashboard()
+    _, html = c.dashboard_all()
     check(re.search(r'name="decor_flowers" value="1">', html) is not None and 'name="decor_sprinkles" value="1" checked' in html,
           "form shows the decoration state")
     check('id="use_top" checked' in html and 'name="color_top" value="#123abc"' in html, "form shows the own colour, ticked")
@@ -495,7 +533,7 @@ def run(base, state, web, preview):
     st, j = c.post_json("/admin/api/cakes/save", {"cake": {**cake, "name": "Mias Torte v2"}, "id": "mias-torte"}, csrf=csrf)
     check(j.get("ok") and "veröffentlicht" in j.get("message", ""), "saving the live cake republishes it")
     check("Mias Torte v2" in open(os.path.join(web, secret, "custom.js"), encoding="utf-8").read(), "live custom.js updated")
-    _, html = c.dashboard()
+    _, html = c.dashboard_all()
     check('id="eigene-torten"' in html and html.count('class="ct-thumb"') == 2, "dashboard lists both painted cakes")
     check("Gerade ist deine gemalte Torte" in html, "Torte & Farben says a painted cake is live")
     c.post("/admin/cakes/delete", {"csrf": csrf, "id": "mias-torte"})
@@ -537,12 +575,204 @@ def run(base, state, web, preview):
     idx = open(os.path.join(web, new, "index.html"), encoding="utf-8").read()
     check(f"https://neu.example.ch/{new}/og.png" in idx, "og:image uses the new domain and link")
 
+    secret = new
+
+    print("Music:")
+    mp3 = b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\xff\xfb\x90\x00" + b"\x00" * 4000
+    st, _, _ = c.post("/admin/music", {"csrf": csrf, "MUSIC": "on"}, {"file": ("lied.mp3", mp3)})
+    check(st == 303 and os.path.exists(os.path.join(state, "music.mp3")), "music uploaded")
+    check(open(os.path.join(web, secret, "music.mp3"), "rb").read() == mp3, "music published")
+    cfgjs = open(os.path.join(web, secret, "extras-config.js"), encoding="utf-8").read()
+    check('"music": "music.mp3?v=' in cfgjs, "page knows the music")
+    st, h, body = c.get("/admin/file/music")
+    check(st == 200 and h.get("Content-Type") == "audio/mpeg" and body == mp3, "music playable in the console")
+    c.post("/admin/music", {"csrf": csrf})
+    check(env_value(state, "MUSIC") == "off" and not os.path.exists(os.path.join(web, secret, "music.mp3")),
+          "music switched off: not on the page")
+    c.post("/admin/music", {"csrf": csrf, "MUSIC": "on"}, {"file": ("x.wav", b"RIFF0000WAVEfmt " + b"0" * 100)})
+    _, html = c.dashboard()
+    check(any("MP3" in t for k, t in c.flashes(html) if k == "error"), "other audio formats rejected")
+    c.post("/admin/music/delete", {"csrf": csrf})
+    check(not os.path.exists(os.path.join(state, "music.mp3")), "music deleted")
+
+    print("Countdown:")
+    st, _, _ = c.post("/admin/reveal", {"csrf": csrf, "enabled": "1", "REVEAL_LOCAL": "2099-12-24T00:00",
+                                        "TIMEZONE": "Europe/Zurich", "REVEAL_TEXT": "Bald, {name}!"})
+    check(env_value(state, "REVEAL_AT") == "2099-12-24T00:00+01:00", f"time stored with offset ({env_value(state, 'REVEAL_AT')})")
+    idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
+    head = idx.split("</head>")[0]
+    check('<script src="extras-config.js?v=' in head and "extras.css" in head, "countdown config loads in <head>")
+    cfgjs = open(os.path.join(web, secret, "extras-config.js"), encoding="utf-8").read()
+    check('"reveal": "2099-12-24T00:00+01:00"' in cfgjs and "Bald, {name}!" in cfgjs and "bday-locked" in cfgjs,
+          "countdown in the page config")
+    _, html = c.dashboard("extras")
+    check('value="2099-12-24T00:00"' in html and "verdeckt bis" in html, "console shows the countdown")
+    c.post("/admin/reveal", {"csrf": csrf, "REVEAL_LOCAL": "2099-12-24T00:00", "TIMEZONE": "Europe/Zurich"})
+    check(env_value(state, "REVEAL_AT") == "", "countdown switched off")
+    c.post("/admin/reveal", {"csrf": csrf, "enabled": "1", "REVEAL_LOCAL": "morgen", "TIMEZONE": "Europe/Zurich"})
+    _, html = c.dashboard()
+    check(any(k == "error" for k, _ in c.flashes(html)) and env_value(state, "REVEAL_AT") == "", "invalid date rejected")
+    c.post("/admin/reveal", {"csrf": csrf, "enabled": "1", "REVEAL_LOCAL": "2099-01-01T00:00", "TIMEZONE": "Mars/Base"})
+    _, html = c.dashboard()
+    check(any("Zeitzone" in t for k, t in c.flashes(html) if k == "error"), "unknown time zone rejected")
+
+    print("Visits:")
+    beacon = Client(base)
+    ua = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"}
+    st, _, _ = beacon.req("GET", f"/admin/_seen?s={secret}&e=open", headers=ua)
+    check(st == 204 and not os.path.exists(os.path.join(state, "admin", "visits.json")), "visits not recorded while off")
+    c.post("/admin/notify", {"csrf": csrf, "NOTIFY": "on", "NOTIFY_URL": "http://ntfy.sh/x"})
+    check(env_value(state, "NOTIFY") in ("", None, "off"), "push address must be https://")
+    c.post("/admin/notify", {"csrf": csrf, "NOTIFY": "on", "NOTIFY_URL": ""})
+    check(env_value(state, "NOTIFY") == "on", "visits switched on")
+    check('"notify": true' in open(os.path.join(web, secret, "extras-config.js"), encoding="utf-8").read(), "page sends visits")
+    beacon.req("GET", f"/admin/_seen?s={secret}&e=open", headers=ua)
+    beacon.req("GET", f"/admin/_seen?s={secret}&e=open", headers=ua)
+    beacon.req("GET", f"/admin/_seen?s={secret}&e=letter", headers=ua)
+    beacon.req("GET", "/admin/_seen?s=WrongSecretWrongSecret&e=wish", headers=ua)
+    beacon.req("GET", f"/admin/_seen?s={secret}&e=bogus", headers=ua)
+    c.req("GET", f"/admin/_seen?s={secret}&e=wish", headers=ua)   # the admin's own browser
+    visits = json.load(open(os.path.join(state, "admin", "visits.json")))
+    check([v["e"] for v in visits] == ["open", "letter"] and visits[0]["d"] == "iPhone",
+          f"visits recorded once, wrong secret / own browser ignored ({[v['e'] for v in visits]})")
+    _, html = c.dashboard()
+    check("Brief geöffnet" in html and "iPhone" in html, "overview lists the visits")
+    c.post("/admin/visits/clear", {"csrf": csrf})
+    check(not os.path.exists(os.path.join(state, "admin", "visits.json")), "visits cleared")
+    c.post("/admin/notify", {"csrf": csrf})
+    check(env_value(state, "NOTIFY") == "off", "visits switched off again")
+    idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
+    check("extras.js" not in idx, "no extras left on the page")
+
+    print("Line separators / encodings:")
+    c.post("/admin/settings", {"csrf": csrf, "HER_NAME": "Lea ", "YOUR_NAME": "Sam", "CANDLES": "7",
+                               "MESSAGE": "erste Zeile zweite Zeile", "PS": "P\u0085S", "LETTER": "A B"})
+    raw = open(os.path.join(state, "site.env"), encoding="utf-8").read()
+    check(not any(ch in raw for ch in "  \u0085"), "no line separators reach site.env")
+    check(env_value(state, "MESSAGE") == "erste Zeile\\nzweite Zeile" and env_value(state, "HER_NAME") == "Lea",
+          "separators become line breaks / are dropped")
+    c.post("/admin/server", {"csrf": csrf, "DOMAIN": "geburtstag.example.com"})
+    _, html = c.dashboard()
+    check(any(k == "ok" for k, _ in c.flashes(html)), "later saves keep working")
+    with open(os.path.join(state, "letter.txt"), "wb") as f:
+        f.write("Liebe Grüsse".encode("cp1252"))
+    st, html = c.dashboard()
+    check(st == 200 and "Windows-1252" in html, "letter in Windows-1252: console works and says so")
+    _, html = c.dashboard("texte")
+    check("Liebe Grüsse" in html, "letter shown correctly")
+    c.post("/admin/settings", {"csrf": csrf, "HER_NAME": "Lea", "YOUR_NAME": "Sam", "CANDLES": "7",
+                               "MESSAGE": "Hallo", "PS": "", "LETTER": "Liebe Grüsse"})
+    check(open(os.path.join(state, "letter.txt"), encoding="utf-8").read().strip() == "Liebe Grüsse", "saving repairs it")
+    _, html = c.dashboard()
+    check("Windows-1252" not in html, "warning gone after saving")
+
+    print("Version history:")
+    versions = sorted(os.listdir(os.path.join(state, "history", "versions")))
+    check(len(versions) >= 5, f"every change recorded a version ({len(versions)})")
+    _, html = c.dashboard("system")
+    check(html.count('action="/admin/history/restore"') == min(len(versions), 25) - 1, "versions listed with restore buttons")
+    c.post("/admin/settings", {"csrf": csrf, "HER_NAME": "Mia", "YOUR_NAME": "Sam", "CANDLES": "7",
+                               "MESSAGE": "Hallo", "PS": "", "LETTER": "Neuer Brief"})
+    c.post("/admin/link", {"csrf": csrf, "confirm": "1"})
+    new_secret = env_value(state, "SECRET")
+    vid = None
+    for fn in sorted(os.listdir(os.path.join(state, "history", "versions")), reverse=True):
+        m = json.load(open(os.path.join(state, "history", "versions", fn)))
+        blob = m["files"].get("site.env")
+        if blob and re.search(r'(?m)^HER_NAME="?Lea"?$', open(os.path.join(state, "history", "blobs", blob), encoding="utf-8").read()):
+            vid = fn[:-5]
+            break
+    st, _, _ = c.post("/admin/history/restore", {"csrf": csrf, "id": vid or "x"})
+    check(env_value(state, "HER_NAME") == "Lea" and "Liebe Grüsse" in open(os.path.join(state, "letter.txt"), encoding="utf-8").read(),
+          "older version restored")
+    check(env_value(state, "SECRET") == new_secret and os.path.isdir(os.path.join(web, new_secret)),
+          "restoring keeps the current secret link")
+    secret = new_secret
+    idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
+    check("Lea" in idx and "Liebe Grüsse" in idx, "restored version published")
+
+    print("Backup:")
+    st, h, data = c.get("/admin/backup.zip?designs=1")
+    names = zipfile.ZipFile(io.BytesIO(data)).namelist() if st == 200 else []
+    check(st == 200 and "backup.json" in names and "site.env" in names and "letter.txt" in names, f"backup downloaded ({len(names)} files)")
+    check(not any(n.startswith(("admin/", "history/")) for n in names), "backup has no password, sessions or history")
+    uploaded = [d for d in os.listdir(os.path.join(state, "designs")) if not d.startswith(".")]
+    check(any(n.startswith("designs/") for n in names) == bool(uploaded), f"uploaded designs included ({uploaded})")
+    c.post("/admin/settings", {"csrf": csrf, "HER_NAME": "Zoe", "YOUR_NAME": "Sam", "CANDLES": "3",
+                               "MESSAGE": "", "PS": "", "LETTER": ""})
+    env_path = os.path.join(state, "site.env")
+    text = re.sub(r'(?m)^NPM_IP=.*$', 'NPM_IP="10.9.8.7"', open(env_path, encoding="utf-8").read())
+    open(env_path, "w", encoding="utf-8").write(text)
+    st, _, _ = c.post("/admin/backup/restore", {"csrf": csrf}, {"file": ("backup.zip", data)})
+    check(env_value(state, "HER_NAME") == "Lea" and os.path.exists(os.path.join(state, "letter.txt")), "backup restored")
+    check(env_value(state, "NPM_IP") == "10.9.8.7", "this server's NPM_IP kept")
+    _, html = c.dashboard()
+    check(any("Backup eingespielt" in t for k, t in c.flashes(html) if k == "ok"), "restore reported")
+    bad = make_zip({"site.env": "HER_NAME=x\n"})
+    c.post("/admin/backup/restore", {"csrf": csrf}, {"file": ("x.zip", bad)})
+    _, html = c.dashboard()
+    check(any("backup.json" in t for k, t in c.flashes(html) if k == "error"), "zip without backup.json rejected")
+    evil = make_zip({"backup.json": json.dumps({"app": "birthday", "format": 1}), "site.env": open(env_path).read(),
+                     "../../etc/x": "no", "admin/auth.json": "{}", "designs/default/index.html": "x"})
+    c.post("/admin/backup/restore", {"csrf": csrf}, {"file": ("evil.zip", evil)})
+    _, html = c.dashboard()
+    check(any(k == "warn" and "übersprungen" in t for k, t in c.flashes(html)), "unknown entries skipped, not written")
+    check(json.load(open(os.path.join(state, "admin", "auth.json"))).get("hash"), "password file untouched")
+
+    print("Expired session:")
+    gone = Client(base)
+    st, h, _ = gone.post("/admin/settings", {"csrf": "x", "HER_NAME": "X"})
+    check(st == 303 and h.get("Location") == "/admin/?expired=1&tab=texte", f"expired session -> login with a note ({h.get('Location')})")
+    st, _, body = gone.get("/admin/?expired=1&tab=texte")
+    check(b"Sitzung war abgelaufen" in body and b'name="next" value="texte"' in body, "login page explains and keeps the tab")
+    st, h, _ = gone.post("/admin/login", {"password": "geheim-geheim", "next": "texte"})
+    check(st == 303 and h.get("Location") == "/admin/?tab=texte", "back on the same tab after logging in")
+    st, h, _ = Client(base).post("/admin/login", {"password": "geheim-geheim", "next": "//evil.example"})
+    check(h.get("Location") == "/admin/", "next only accepts known tabs")
+    st, _, _ = gone.get("/admin/_ping")
+    check(st == 204, "keep-alive ping with a session")
+    st, _, _ = Client(base).get("/admin/_ping")
+    check(st == 401, "keep-alive ping without a session")
+
+    print("Design re-upload rollback / built-in ids:")
+    v1 = make_zip({"index.html": "<!doctype html><title>v1 __HER_NAME__</title>",
+                   "design.json": json.dumps({"id": "roll", "name": "Roll v1"})})
+    c.post("/admin/design/upload", {"csrf": csrf, "activate": "1"}, {"file": ("roll.zip", v1)})
+    check(env_value(state, "DESIGN") == "roll", "design v1 live")
+    os.rename(web, web + ".bak")
+    open(web, "w").write("not a folder")   # the deploy (not the test build) fails
+    v2 = make_zip({"index.html": "<!doctype html><title>v2</title>", "design.json": json.dumps({"id": "roll", "name": "Roll v2"})})
+    c.post("/admin/design/upload", {"csrf": csrf}, {"file": ("roll.zip", v2)})
+    os.unlink(web)
+    os.rename(web + ".bak", web)
+    _, html = c.dashboard()
+    check(any(k == "error" for k, _ in c.flashes(html)), "failed publish reported")
+    check("Roll v1" in open(os.path.join(state, "designs", "roll", "design.json")).read(),
+          "failed publish after a re-upload keeps the old version")
+    check(not [d for d in os.listdir(os.path.join(state, "designs")) if d.startswith(".")], "no leftovers in designs/")
+    c.post("/admin/design/activate", {"csrf": csrf, "id": "default"})
+    os.makedirs(os.path.join(state, "designs", "sternenhimmel"))
+    open(os.path.join(state, "designs", "sternenhimmel", "index.html"), "w").write("<!doctype html><title>Mein Stern</title>")
+    text = open(env_path, encoding="utf-8").read()
+    open(env_path, "w", encoding="utf-8").write(re.sub(r'(?m)^DESIGN=.*$', 'DESIGN="sternenhimmel"', text))
+    r = subprocess.run([sys.executable, "-I", os.path.join(REPO, "admin", "server.py"), "--migrate"],
+                       env=dict(os.environ, STATE_DIR=state, WEB_ROOT=web, PREVIEW_ROOT=preview), capture_output=True, text=True)
+    check(r.returncode == 0 and os.path.isdir(os.path.join(state, "designs", "sternenhimmel-eigen"))
+          and not os.path.exists(os.path.join(state, "designs", "sternenhimmel")), "upload with a built-in id renamed")
+    check(env_value(state, "DESIGN") == "sternenhimmel-eigen", "DESIGN follows the rename")
+    _, html = c.dashboard()
+    check("heisst jetzt „sternenhimmel-eigen“" in html, "the console explains the rename")
+    c.post("/admin/notice/dismiss", {"csrf": csrf, "i": "0"})
+    _, html = c.dashboard()
+    check("heisst jetzt" not in html, "notice can be dismissed")
+    c.post("/admin/design/activate", {"csrf": csrf, "id": "default"})
+
     print("Password change / throttling:")
     c.post("/admin/password", {"csrf": csrf, "current": "falsch-falsch", "password": "neues-passwort", "password2": "neues-passwort"})
-    _, html = c.dashboard()
+    _, html = c.dashboard_all()
     check(any(k == "error" for k, _ in c.flashes(html)), "password change needs the current password")
     c.post("/admin/password", {"csrf": csrf, "current": "geheim-geheim", "password": "neues-passwort", "password2": "neues-passwort"})
-    _, html = c.dashboard()
+    _, html = c.dashboard_all()
     check("Speichern &amp; veröffentlichen" in html, "own session survives the password change")
     _, html = other.dashboard()
     check("Anmelden" in html, "other sessions logged out after the password change")
@@ -559,8 +789,46 @@ def run(base, state, web, preview):
     check(st == 303, "other IPs can still log in")
 
     st, _, _ = c.post("/admin/logout", {"csrf": csrf})
-    _, html = c.dashboard()
+    _, html = c.dashboard_all()
     check("Anmelden" in html, "logout works")
+
+    print("Throttling: parallel guesses, global limit, known devices:")
+    import concurrent.futures
+    def guess(i):
+        return Client(base).post("/admin/login", {"password": f"parallel-{i}-xxxx"}, headers={"X-Real-IP": "203.0.113.50"})[0]
+    with concurrent.futures.ThreadPoolExecutor(12) as pool:
+        codes = list(pool.map(guess, range(12)))
+    check(codes.count(403) <= 5 and codes.count(429) >= 7, f"parallel guesses can't pass the per-IP limit ({sorted(codes)})")
+    for n in range(6):
+        for i in range(5):
+            Client(base).post("/admin/login", {"password": f"spread-{n}-{i}"}, headers={"X-Real-IP": f"198.18.0.{n + 1}"})
+    st, _, _ = Client(base).post("/admin/login", {"password": "neues-passwort"}, headers={"X-Real-IP": "198.18.1.1"})
+    check(st == 429, "after 30 failures from many IPs, unknown browsers wait")
+    st, _, _ = third.post("/admin/login", {"password": "neues-passwort"}, headers={"X-Real-IP": "198.18.1.2"})
+    check(st == 303, "a browser that logged in before (device cookie) can still log in")
+    forged = Client(base)
+    forged.jar.set_cookie(http.cookiejar.Cookie(0, "bday_dev", "abc.0123456789abcdef0123456789abcdef", None, False,
+                                                "127.0.0.1", False, False, "/", True, False, None, False, None, None, {}))
+    st, _, _ = forged.post("/admin/login", {"password": "neues-passwort"}, headers={"X-Real-IP": "198.18.1.3"})
+    check(st == 429, "a forged device cookie doesn't help")
+
+    print("Command line (install scripts):")
+    env = dict(os.environ, STATE_DIR=state, WEB_ROOT=web, PREVIEW_ROOT=preview)
+    srv_py = os.path.join(REPO, "admin", "server.py")
+    r = subprocess.run([sys.executable, "-I", srv_py, "--setup-code"], env=env, capture_output=True, text=True)
+    check(r.returncode == 0 and r.stdout.strip() == "", "--setup-code prints nothing once a password is set")
+    r = subprocess.run([sys.executable, "-I", srv_py, "--reset-password"], env=env, capture_output=True, text=True)
+    code = r.stdout.strip()
+    check(re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}", code) is not None
+          and not os.path.exists(os.path.join(state, "admin", "auth.json")), "--reset-password forgets the password, prints a code")
+    r = subprocess.run([sys.executable, "-I", srv_py, "--setup-code"], env=env, capture_output=True, text=True)
+    check(r.stdout.strip() == code, "--setup-code prints the same code again")
+    st, _, _ = third.post("/admin/setup", {"code": code, "password": "drittes-passwort", "password2": "drittes-passwort"},
+                          headers={"X-Real-IP": "198.18.1.4"})
+    check(st == 303, "setup after a reset works for a known device despite the global limit")
+    st, html = c.dashboard()
+    check("Anmelden" in html or "Admin einrichten" not in html and st == 200 and "Abmelden" not in html,
+          "sessions from before the reset are gone")
 
 
 if __name__ == "__main__":
