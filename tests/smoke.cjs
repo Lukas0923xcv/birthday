@@ -183,8 +183,11 @@ async function finalChecks(page, problems, label) {
         } else {
           check(await page.locator('.letter-flower').evaluate((i) => i.complete && i.naturalWidth > 0), 'pressed flower shown');
         }
-        if (await page.locator('.photo img').count()) {
-          check(await page.locator('.photo img').evaluate((i) => i.complete && i.naturalWidth > 0), 'photo loads');
+        const photos = await page.locator('.photo img').count();
+        if (photos) {
+          // with a slideshow the later photos load lazily: check the first one
+          check(await page.locator('.photo img').first().evaluate((i) => i.complete && i.naturalWidth > 0),
+            photos > 1 ? `photo loads (slideshow of ${photos})` : 'photo loads');
         } else {
           console.log('       (no photo)');
         }
@@ -268,7 +271,8 @@ async function finalChecks(page, problems, label) {
     check((await page.locator('.candle.out').count()) === n, 'all candles out via keyboard');
     await envelopeToLetter(page, 'keyboard', { keyboard: true });
     await page.waitForTimeout(200);
-    for (let k = 0; k < 6 && !(await page.evaluate(() => document.activeElement.id === 'again')); k++) {
+    // a photo slideshow adds a few stops (track, arrows, dots)
+    for (let k = 0; k < 20 && !(await page.evaluate(() => document.activeElement.id === 'again')); k++) {
       await page.keyboard.press('Tab');
     }
     check(await page.evaluate(() => document.activeElement.id === 'again'), `Tab reaches "${TX.again}"`);

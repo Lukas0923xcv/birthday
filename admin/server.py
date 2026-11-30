@@ -348,14 +348,15 @@ def gen_setup_code():
     return f"{raw[0:4]}-{raw[4:8]}-{raw[8:12]}"
 
 
-def ensure_setup_code():
+def ensure_setup_code(announce=True):
     if is_configured():
         return None
     code = read_text(SETUP_CODE_FILE).strip()
     if not code:
         code = gen_setup_code()
         write_atomic(SETUP_CODE_FILE, code + "\n", 0o600)
-        log(f"No admin password set yet. Setup code: {code} (also in {SETUP_CODE_FILE})")
+        if announce:
+            log(f"No admin password set yet. Setup code: {code} (also in {SETUP_CODE_FILE})")
     return code
 
 
@@ -3672,7 +3673,7 @@ def cli(argv):
     cmd = argv[0]
     if cmd == "--setup-code":       # print the setup code while no password is set
         prepare_dirs()
-        code = ensure_setup_code()
+        code = ensure_setup_code(announce=False)
         if code:
             print(code)
         return 0
@@ -3683,7 +3684,7 @@ def cli(argv):
                 os.unlink(p)
             except FileNotFoundError:
                 pass
-        print(ensure_setup_code())
+        print(ensure_setup_code(announce=False))
         return 0
     if cmd == "--migrate":          # housekeeping after an update, before a build
         migrate_state()

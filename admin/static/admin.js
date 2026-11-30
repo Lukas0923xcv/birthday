@@ -113,7 +113,8 @@
 
   function same(a, b) {
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-    for (const k of keys) if ((a[k] || '') !== (b[k] || '')) return false;
+    const norm = (v) => String(v || '').replace(/\r\n?/g, '\n').trim();
+    for (const k of keys) if (norm(a[k]) !== norm(b[k])) return false;
     return true;
   }
 
