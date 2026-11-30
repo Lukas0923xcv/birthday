@@ -27,9 +27,6 @@
   const hello = h < 5 ? night : h < 11 ? T('greeting_morning', 'Guten Morgen') : h < 18 ? T('greeting_day', 'Schönen Tag') : h < 22 ? T('greeting_evening', 'Schönen Abend') : night;
   greeting.textContent = `${hello} ${T('greeting_suffix', '· für dich')}`;
 
-  // The build writes alt="Foto" on the letter's photo: use the page's language.
-  const photo = card.querySelector('.photo img');
-  if (photo) photo.alt = T('photo_alt', 'Foto');
 
   function el(name, attrs) {
     const e = document.createElementNS(NS, name);

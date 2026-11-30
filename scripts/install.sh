@@ -23,7 +23,7 @@ export DEBIAN_FRONTEND=noninteractive
 # --- Packages ---------------------------------------------------------------
 log "Installing packages"
 apt-get update -q
-apt-get install -y -q sudo nginx ufw unattended-upgrades librsvg2-bin curl imagemagick python3
+apt-get install -y -q sudo nginx ufw unattended-upgrades librsvg2-bin curl imagemagick python3 tzdata
 
 # --- Unattended upgrades ----------------------------------------------------
 log "Enabling unattended-upgrades"

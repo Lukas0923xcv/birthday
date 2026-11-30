@@ -1,417 +1,495 @@
 # Geburtstagsseite 🎂
 
-Eine kleine, statische Geburtstagsseite (Salbeigrün, Creme, Altrosa, Gold): eine
-zweistöckige Torte mit Kerzen, die sie einzeln antippt und auspustet. Nach der
-letzten Kerze: Konfetti, ein versiegelter Umschlag „Für …“ kommt herein, sie öffnet
-ihn, und der Brief entfaltet sich: Gruss, deine Nachricht, optional ein längerer
-Brief, deine (auf Wunsch handgeschriebene) Unterschrift und ein P.S. Am Ende kann
-sie eine Kerze für ihren eigenen Wunsch auspusten. Dazu das Deployment für einen Debian-13-LXC hinter
-Nginx Proxy Manager.
+Eine kleine Geburtstagsseite zum Verschicken: Sie öffnet einen geheimen Link und sieht
+eine Torte mit Kerzen, die sie einzeln antippt und auspustet. Nach der letzten Kerze
+gibt es Konfetti, ein versiegelter Umschlag „Für …“ kommt herein, und darin wartet dein
+Brief: Gruss, Nachricht, auf Wunsch ein langer Brief, Fotos, deine handgeschriebene
+Unterschrift und ein P.S. zum Aufklappen. Am Ende kann sie eine Kerze für ihren eigenen
+Wunsch auspusten.
+
+Dazu gehört alles, um die Seite selbst zu betreiben: ein Installationsskript für einen
+Debian-13-Container (z. B. Proxmox-LXC) hinter Nginx Proxy Manager und eine
+passwortgeschützte **Admin-Konsole**, in der du alles im Browser einstellst.
 
 ![Screenshot: Torte, Umschlag und Brief](docs/screenshot.png)
 
-- Nur HTML/CSS/JS: keine Frameworks, kein Build-Schritt, keine CDNs, kein Tracking,
-  keine externen Requests.
-- Schriften (Cormorant Garamond, Nunito, Dancing Script) liegen als WOFF2 im Repo
-  und werden vom eigenen Server ausgeliefert (SIL Open Font License, siehe
-  [licenses/](licenses/)).
-- Strikte CSP (`default-src 'none'`, kein Inline-Script/-Style; `font-src 'self'`
-  für die eigenen Schriften).
-- Mobile first; Tastatur geht auch (Tab, Enter/Leertaste); `prefers-reduced-motion`
-  schaltet Flackern, Rauch und Konfetti ab.
-- **Geheimer Link:** die Seite liegt nur unter `https://DOMAIN/<SECRET>/` (24 zufällige
-  Zeichen); die nackte Domain liefert 404. Kein Login, sie öffnet einfach den Link.
-- Namen, Nachricht, Kerzenzahl und Domain stehen **nicht** im Repo, sondern in
-  `site.env` (auf dem Server unter `/var/lib/birthday/`). Die Skripte setzen sie beim Bauen ein.
-- **Admin-Konsole** unter `https://DOMAIN/admin/` (Passwort, beim ersten Besuch festgelegt):
-  alle Texte, Kerzen, Brief, P.S., Foto, Unterschrift, Domain und geheimen Link ändern,
-  zwischen **drei eingebauten Designs** wählen (Klassisch, Sternenhimmel, Luftballons),
-  beim Design Klassisch **11 Tortenformen × 16 Farbpaletten** kombinieren (Farben für die ganze
-  Seite oder nur die Torte), alles in einer aufklappbaren **Galerie** ansehen,
-  jedes Design vorher in einer **Vorschau** mit deinen echten Texten ansehen und **eigene
-  Designs als Zip hochladen**. Aufbau der Zips: [DESIGNS.md](DESIGNS.md).
+**Das Wichtigste in Kürze**
 
-> **Privat oder öffentlich?** Im Repo sind keine Secrets und kein persönlicher
-> Text. Öffentlich geht also, aber dann kann sie die Überraschung vorher hier
-> entdecken. Wer das vermeiden will, stellt das Repo bis zum Geburtstag auf privat.
+- **Keine Fremddienste:** nur HTML, CSS und JavaScript vom eigenen Server. Keine CDNs,
+  kein Tracking, keine externen Requests, Schriften liegen im Repo.
+- **Geheimer Link:** Die Seite liegt nur unter `https://DOMAIN/<SECRET>/` (24 zufällige
+  Zeichen). Die nackte Domain liefert 404. Kein Login für sie, nur der Link.
+- **Admin-Konsole** unter `https://DOMAIN/admin/`: Texte und Brief, jeder Satz der Seite,
+  Fotos (ab zwei als Diashow), Unterschrift, Musik, drei eingebaute Designs, 11 Tortenformen
+  × 16 Farbpaletten, ein Torten-Editor zum Selbstmalen, Countdown bis zum Geburtstag,
+  Benachrichtigung beim Öffnen, QR-Code, Verlauf zum Zurückholen alter Stände und Backups.
+- **Eigene Designs** als Zip hochladen: Anleitung in [DESIGNS.md](DESIGNS.md).
+- **Sicher eingestellt:** strikte Content-Security-Policy ohne Inline-Code, Firewall
+  (Port 80 nur für Nginx Proxy Manager), die Konsole läuft als eigener Benutzer und nicht als root.
+- **Für Handys gemacht**, mit Tastatur bedienbar; `prefers-reduced-motion` schaltet
+  Flackern, Rauch und Konfetti ab.
 
-## Aufbau
+> **Privat oder öffentlich?** Im Repo stehen keine Geheimnisse und kein persönlicher
+> Text: Namen, Brief und Fotos liegen nur auf deinem Server. Öffentlich geht also,
+> aber dann kann sie die Überraschung hier vorher entdecken. Wer das vermeiden will,
+> stellt das Repo bis zum Geburtstag auf privat.
+
+## Inhalt
+
+1. [So funktioniert es](#so-funktioniert-es)
+2. [Schnellstart](#schnellstart)
+3. [Die Admin-Konsole](#die-admin-konsole)
+4. [Server im Detail](#server-im-detail)
+5. [Updates, Backup und Umzug](#updates-backup-und-umzug)
+6. [Testen](#testen)
+7. [Fehlersuche](#fehlersuche)
+8. [Technische Referenz](#technische-referenz)
+
+---
+
+## So funktioniert es
 
 ```
-site/                 eingebautes Design „Klassisch“: index.html (mit Platzhaltern), style.css, app.js, design.json, fonts/ …
-                      cake.js (zeichnet die Torte), options.json (Tortenformen und Farbpaletten)
-designs/              weitere eingebaute Designs: sternenhimmel/, luftballons/
-admin/                Admin-Konsole (server.py, nur Python-Standardbibliothek; static/admin.css)
-DESIGNS.md            Anleitung: wie ein Design-Zip aufgebaut sein muss
-licenses/             Lizenzen der Schriften (OFL 1.1)
-site.env.example      Vorlage für site.env
-letter.txt.example    Vorlage für den optionalen langen Brief (letter.txt)
-deploy/nginx/         birthday-http.conf (conf.d) und birthday (Site, inkl. /admin/ → 127.0.0.1:8081)
-deploy/systemd/       birthday-admin.service
-deploy/pct-create.md  Beispiel: Container 999 anlegen
-scripts/install.sh    komplettes Setup (idempotent)
-scripts/update-site.sh Seite neu bauen und kopieren (neue Cache-Version)
-scripts/teardown.sh   alles wieder abbauen
-scripts/publish.sh    bauen + veröffentlichen ohne root (nutzt die Admin-Konsole)
-scripts/admin-reset.sh Admin-Passwort vergessen: neuen Setup-Code erzeugen
-scripts/build.sh      nur bauen, nichts installieren (lokale Vorschau)
-tests/smoke.cjs       Headless-Browsertest (Playwright)
-tests/admin_test.py   End-to-End-Test der Admin-Konsole
+Internet ─▶ (Cloudflare) ─▶ Firewall ─▶ Nginx Proxy Manager ─▶ Container :80
+                                         HTTPS, Zertifikat       nginx: statische Seite
+                                                                 /admin/ ─▶ 127.0.0.1:8081
+                                                                 Admin-Konsole (Python)
 ```
 
-Internet → pfSense (GeoIP: nur CH/AT/DE) → NPM (`NPM_IP` in `site.env`, HTTPS, Wildcard-Zertifikat,
-HSTS) → Container `:80` (nginx, nur HTTP, nur von NPM erreichbar). `/admin/` leitet nginx an die
-Admin-Konsole auf `127.0.0.1:8081` weiter (läuft als eigener Benutzer `birthday`, nicht als root).
+- **nginx im Container** liefert die fertig gebaute Seite aus und spricht nur HTTP. Port 80
+  ist per Firewall nur für Nginx Proxy Manager (NPM) offen; TLS und HSTS macht NPM.
+- **Die Admin-Konsole** ist ein kleiner Python-Dienst (nur Standardbibliothek) auf
+  `127.0.0.1:8081`. nginx leitet `/admin/` dorthin weiter. Er läuft als Systembenutzer
+  `birthday` und darf nur in `/var/lib/birthday` und die Web-Ordner schreiben.
+- **Jede Änderung wird gebaut und veröffentlicht:** Die Skripte setzen deine Texte in das
+  Design ein, rendern Vorschaubilder, verkleinern Fotos und tauschen die Seite in einem Schritt
+  aus. Schlägt der Bau fehl, bleibt die Live-Seite unverändert und die Konsole zeigt die
+  Fehlermeldung.
 
-**Wo liegt was im Container?**
+---
 
-| Pfad | Inhalt |
-|---|---|
-| `/opt/birthday` | das Repo (Code, eingebautes Design) |
-| `/var/lib/birthday/site.env` | Einstellungen (`/opt/birthday/site.env` ist ein Symlink darauf) |
-| `/var/lib/birthday/letter.txt`, `photo.*`, `signature.*` | Brief, Foto, Unterschrift |
-| `/var/lib/birthday/designs/<id>/` | hochgeladene Designs |
-| `/var/lib/birthday/cakes/<id>.json` | im Editor gemalte Torten |
-| `/var/lib/birthday/admin/` | Passwort-Hash, Setup-Code |
-| `/var/www/birthday/<SECRET>/` | die fertig gebaute Seite |
-| `/var/www/birthday-preview/<id>/` | Design-Vorschauen (nur angemeldet unter `/admin/preview/` erreichbar, nach 24 h gelöscht) |
+## Schnellstart
 
-Beim ersten `install.sh` werden `site.env`, `letter.txt`, `photo.*` und `signature.*` aus
-`/opt/birthday` automatisch nach `/var/lib/birthday` verschoben.
+### 1. Container anlegen
 
-## 1. Container anlegen
+Ein unprivilegierter Debian-13-Container reicht: 1 Kern, 256 MB RAM, 4 GB Disk,
+`nesting=1`, statische IP. Ein Beispiel für Proxmox steht in
+[deploy/pct-create.md](deploy/pct-create.md).
 
-Siehe [deploy/pct-create.md](deploy/pct-create.md) (unprivilegiert, `nesting=1`,
-1 Kern, 256 MB RAM, 4 GB, `vmbr2`, statische IP, Gateway/DNS deines DMZ-Netzes, Pool `DMZ`).
+### 2. Installieren
 
-## 2. Installieren (Einzeiler)
-
-Im Container als root (`pct enter 999`):
+Im Container als root (bei Proxmox: `pct enter <ID>`):
 
 ```bash
-cd ~ && apt-get update && apt-get install -y git && git clone https://github.com/lukas0923xcv/birthday.git /opt/birthday && cd /opt/birthday && { [ -f site.env ] || cp site.env.example site.env; } && nano site.env && ./scripts/install.sh
+cd ~ && apt-get update && apt-get install -y git && git clone https://github.com/lukas0923xcv/birthday.git /opt/birthday && cd /opt/birthday && { [ -f site.env ] || cp --remove-destination site.env.example site.env; } && nano site.env && ./scripts/install.sh
 ```
 
-Das klont das Repo nach `/opt/birthday`, öffnet `site.env` zum Bearbeiten und
-installiert danach alles. Ist das Repo privat, fragt `git clone` nach
-Benutzername und Passwort: als Passwort einen **GitHub Personal Access Token**
-(fine-grained, nur dieses Repo, nur „Contents: read“) eingeben.
-
-Ohne Git im Container geht es auch so (auf dem Proxmox-Host):
-
-```bash
-git -C ~/birthday archive --format=tar.gz --prefix=birthday/ HEAD > /tmp/birthday.tar.gz && pct push 999 /tmp/birthday.tar.gz /opt/birthday.tar.gz && pct exec 999 -- tar -xzf /opt/birthday.tar.gz -C /opt
-```
-
-### site.env
+Das klont das Repo nach `/opt/birthday`, öffnet `site.env` und installiert danach alles.
+In `site.env` musst du nur vier Dinge eintragen; den Rest machst du später in der Konsole:
 
 ```ini
-HER_NAME="…"          # „Alles Gute zum Geburtstag, …! 🎉“
-MESSAGE="…"           # kurze Nachricht oben im Brief, \n = Zeilenumbruch; leer lassen ("") geht auch
-YOUR_NAME="…"         # „– …“
-CANDLES=9             # 1–15
-DOMAIN="geburtstag.example.ch"   # ohne https://, für og:image/og:url
-NPM_IP="192.168.50.10"         # IP von Nginx Proxy Manager (Firewall + Real-IP), Pflicht
+HER_NAME="Mia"                      # „Alles Gute zum Geburtstag, Mia!“
+YOUR_NAME="Sam"                     # deine Unterschrift
+DOMAIN="geburtstag.example.ch"      # ohne https://
+NPM_IP="192.168.50.10"              # IP von Nginx Proxy Manager (Pflicht, steuert die Firewall)
 ```
 
-Die Werte werden HTML-escaped. `site.env` wird nicht ausgeführt, nur gelesen.
+Ist das Repo privat, fragt `git clone` nach Benutzername und Passwort. Als Passwort gibst du
+einen **GitHub Personal Access Token** ein (fine-grained, nur dieses Repo, nur „Contents: read“).
 
-Optional in `site.env`: `PS="…"`, ein kurzes P.S. unter der Unterschrift, das sich
-beim Antippen aufklappt.
-
-Alles ausser `NPM_IP` lässt sich später bequem in der Admin-Konsole ändern (siehe 3a).
-
-### Geheimer Link
-
-Beim ersten `install.sh` wird ein zufälliger `SECRET` erzeugt und in `site.env`
-gespeichert. Am Ende jedes Installs/Updates steht der fertige Link:
+Am Ende zeigt `install.sh`:
 
 ```
-Link zum Verschicken:  https://DOMAIN/k7Qm2xV9pLr4tWn8zYb3abcd/
+  Link zum Verschicken:  https://geburtstag.example.ch/k7Qm2xV9pLr4tWn8zYb3abcd/
+  Admin-Konsole:         https://geburtstag.example.ch/admin/
+  Setup-Code:            K7QM-2XV9-PLR4   (einmalig, für die erste Anmeldung)
 ```
 
-Später nochmal anzeigen: in der Admin-Konsole ganz oben, oder `grep '^SECRET=' /var/lib/birthday/site.env`. Wer den Link hat,
-sieht die Seite. Wird er weitergegeben, `SECRET` in `site.env` ändern (oder die
-Zeile löschen, dann wird ein neuer erzeugt) und `./scripts/update-site.sh`, oder in der
-Admin-Konsole *Neuen Link erzeugen*. Der alte Link ist dann tot.
-
-### Foto (optional)
-
-Am einfachsten in der Admin-Konsole hochladen. Oder `photo.jpg` (oder `.png`/`.webp`) nach
-`/var/lib/birthday/` legen. Beim Bauen
-wird es aufgerichtet, auf max. 1400 px verkleinert und **alle Metadaten (EXIF inkl.
-GPS-Ort, Kameramodell) werden entfernt**. Es erscheint als Polaroid im Brief unter
-deiner Nachricht; Beschriftung optional mit `PHOTO_CAPTION="…"` in `site.env`.
-iPhone-Fotos vorher als JPG exportieren (HEIC geht nicht).
-
-```bash
-scp photo.jpg root@<container-ip>:/var/lib/birthday/ && ssh root@<container-ip> /opt/birthday/scripts/update-site.sh
-```
-
-### Handgeschriebene Unterschrift (optional)
-
-Unterschreib auf weissem Papier, fotografiere es (gutes Licht, gerade von oben),
-schneide es eng zu und lade es in der Admin-Konsole hoch, oder lege es als `signature.png`
-(oder `.jpg`/`.webp`, max. 3 MB) nach `/var/lib/birthday/`. Die Seite macht daraus „Tinte“ auf dem Brief:
-Graustufen, mehr Kontrast, und das Weiss verschwindet. Ohne Datei steht dein Name in
-Schreibschrift da.
-
-```bash
-# vom eigenen Rechner aus, z. B.:
-scp signature.jpg root@<container-ip>:/var/lib/birthday/ && ssh root@<container-ip> /opt/birthday/scripts/update-site.sh
-```
-
-### letter.txt (optional)
-
-Ein längerer Text im Brief, unter deiner `MESSAGE`. Am einfachsten im Feld *Langer Brief*
-der Admin-Konsole, oder als `/var/lib/birthday/letter.txt`. Vorlage: `letter.txt.example`. Leerzeile = neuer Absatz. Deine
-Unterschrift steht automatisch darunter. Ohne `letter.txt` enthält der Brief nur
-Gruss, `MESSAGE` und Unterschrift.
-
-```bash
-cp /opt/birthday/letter.txt.example /var/lib/birthday/letter.txt && nano /var/lib/birthday/letter.txt && /opt/birthday/scripts/update-site.sh
-```
-
-### Was install.sh macht
-
-1. Installiert `sudo nginx ufw unattended-upgrades librsvg2-bin curl imagemagick python3` und aktiviert
-   unattended-upgrades ohne Rückfragen.
-2. Entfernt `sites-enabled/default` und installiert `conf.d/birthday-http.conf` und
-   `sites-available/birthday` (plus Symlink). Sorgt dafür, dass in `nginx.conf`
-   `server_tokens off;` steht. Das steht absichtlich nicht in der conf.d-Datei,
-   weil ein Duplikat `nginx -t` scheitern lässt.
-3. Baut die Seite. Platzhalter werden ersetzt, `og.png` (1200×630) und
-   `apple-touch-icon.png` (180×180) mit `rsvg-convert` gerendert, und
-   `?v=<Version>` wird an CSS/JS/Bilder gehängt. Danach landet alles in
-   `/var/www/birthday` (root:root, 644/755).
-4. Firewall: `ufw` mit default deny in, `22/tcp` erlaubt, `80/tcp` nur von
-   `NPM_IP`. Falls ufw im unprivilegierten LXC nicht startet, wird
-   `nftables` mit denselben Regeln eingerichtet (`/etc/nftables.conf`, ein
-   Backup des Originals liegt daneben).
-5. `nginx -t`, reload, enable, und zum Schluss ein `curl`-Check auf den `<title>`.
-6. Legt den Systembenutzer `birthday` an, verschiebt die Konfiguration nach `/var/lib/birthday`,
-   installiert und startet `birthday-admin.service` (gehärtet: darf nur `/var/lib/birthday` und
-   `/var/www/birthday` schreiben) und gibt Admin-URL und **Setup-Code** aus.
-
-Das Skript kann beliebig oft laufen.
-
-## 3. Nginx Proxy Manager
+### 3. Proxy Host in Nginx Proxy Manager
 
 *Hosts → Proxy Hosts → Add Proxy Host*
 
 | Tab | Einstellung |
 |---|---|
-| Details | Domain: deine `DOMAIN` · Scheme **http** · Forward Hostname/IP: **Container-IP** (z. B. `192.168.50.20`) · Port **80** |
-| Details | **Block Common Exploits: an** · Websockets: aus · Cache Assets: aus |
-| Details | Access List: **Publicly Accessible** |
-| SSL | Wildcard-Zertifikat wählen · **Force SSL** an · **HTTP/2** an · **HSTS** an (Subdomains nur, wenn das für deine Domain passt) |
-| Advanced | **leer lassen**: kein Authentik-/Forward-Auth-Block, keine eigenen Header |
+| Details | Domain: deine `DOMAIN` · Scheme **http** · Forward Hostname/IP: **IP des Containers** · Port **80** |
+| Details | **Block Common Exploits: an** · Websockets: aus · Cache Assets: aus · Access List: Publicly Accessible |
+| SSL | Zertifikat wählen · **Force SSL** an · **HTTP/2** an · **HSTS** an |
+| Advanced | **leer lassen** (kein Forward-Auth, keine eigenen Header) |
 
-Die Security-Header (CSP usw.) setzt nginx im Container, HSTS setzt NPM.
+Die Admin-Konsole braucht keinen eigenen Proxy Host, `/admin/` läuft über denselben.
 
-> **GeoIP:** pfSense lässt nur **CH/AT/DE** durch. Aus anderen Ländern (Ferien,
-> VPN, Mobilfunk-Roaming mit ausländischem Exit) ist die Seite nicht erreichbar.
-> Link-Vorschauen, die ein Server erzeugt (WhatsApp, Telegram, Facebook),
-> holen `og.png` meist aus den USA. Die Vorschau bleibt dann leer, der Link
-> funktioniert trotzdem. iMessage und Signal erzeugen die Vorschau auf dem
-> Gerät und klappen.
+### 4. Passwort festlegen
 
-## 3a. Admin-Konsole
+`https://DOMAIN/admin/` öffnen, den **Setup-Code** eingeben und dein Passwort festlegen
+(mindestens 10 Zeichen). Der Code sorgt dafür, dass nur du das Passwort setzen kannst,
+auch wenn jemand `/admin/` zufällig zuerst findet. Code vergessen?
+`/opt/birthday/scripts/admin-reset.sh` zeigt ihn (bzw. einen neuen) an.
 
-Am Ende von `install.sh` steht:
+### 5. Einrichten und verschicken
 
-```
-  Admin-Konsole:         https://DOMAIN/admin/
-  Setup-Code:            K7QM-2XV9-PLR4   (einmalig, für die erste Anmeldung)
-```
+In der Konsole Texte, Brief, Fotos und Design einstellen. Mit der **Vorschau** siehst du
+alles vorher. Dann den Link oben in der Konsole kopieren oder den **QR-Code** zeigen.
+Tipp: Mit einem **Countdown** (Tab *Extras*) kannst du den Link schon vorher verschicken,
+die Seite öffnet sich erst zum Geburtstag.
 
-1. `https://DOMAIN/admin/` öffnen (der Proxy Host aus Abschnitt 3 reicht, nichts extra einrichten).
-2. **Erste Anmeldung:** Setup-Code eingeben und dein Passwort festlegen (mind. 10 Zeichen).
-   Der Code verhindert, dass jemand, der `/admin/` zufällig zuerst findet, das Passwort setzt.
-   Er gilt nur einmal. Später nochmal anzeigen: `cat /var/lib/birthday/admin/setup-code`.
-3. Danach mit dem Passwort anmelden.
+---
 
-In der Konsole: Texte, Kerzen, langer Brief, P.S., Foto (+ Bildunterschrift), Unterschrift, Domain,
-neuer geheimer Link, Designs hochladen/aktivieren/herunterladen/löschen, Passwort ändern. Jede
-Änderung wird sofort gebaut und veröffentlicht. Schlägt der Bau fehl, bleibt alles beim Alten
-und die Fehlermeldung wird angezeigt.
+## Die Admin-Konsole
 
-**Designs:** Drei sind eingebaut:
+Oben steht immer der Live-Link mit **Kopieren**, **QR-Code** (auch als Bild zum Ausdrucken)
+und **Öffnen**. Darunter sieben Bereiche:
 
-| Design | Ablauf |
+| Bereich | Was du dort machst |
 |---|---|
-| **Klassisch** (`default`) | Salbeigrün/Creme/Gold: Kerzen auf der Torte auspusten, Umschlag, Brief, Wunschkerze |
-| **Sternenhimmel** (`sternenhimmel`) | Nachthimmel mit Mond: pro Kerze ein Wunschstern, der als Sternschnuppe davonfliegt, dann eine goldgerahmte Karte |
-| **Luftballons** (`luftballons`) | Pastellbunt: pro Kerze ein Ballon zum Platzen, Konfetti, dann die Karte |
+| **Übersicht** | alles auf einen Blick (Design, Torte, Brief, Fotos, Musik, Countdown, Besuche), letzte Besuche und letzte Änderungen |
+| **Texte** | Namen, Kerzenzahl, kurze Nachricht, langer Brief, P.S.; dazu **jeder Text der Seite** und die Sprache (Deutsch/Englisch) |
+| **Fotos & Musik** | bis zu 12 Fotos mit Bildunterschrift und Reihenfolge, Unterschrift, Hintergrundmusik |
+| **Torte** | Tortenform, Farbpalette, Deko an/aus, eigene Farben, Galerie aller Kombinationen, **Torten-Editor** |
+| **Design** | eingebaute Designs ansehen und aktivieren, eigene als Zip hochladen |
+| **Extras** | Countdown bis zum Geburtstag, Besuche und Push-Nachricht aufs Handy |
+| **System** | Verlauf (alte Stände zurückholen), Backup herunterladen/einspielen, neuer geheimer Link, Domain, Passwort |
 
-**Torte & Farben** (nur Design Klassisch): Tortenform und Farbpalette frei kombinieren,
-dazu wählen, ob die Palette die ganze Seite (Hintergrund, Umschlag, Brief, Siegel) oder nur
-die Torte einfärbt. Die Vorschau links aktualisiert sich sofort; *Vorschau dieser Auswahl*
-zeigt die komplette Seite, ohne etwas zu speichern; *Speichern & veröffentlichen* schaltet
-sie live. Darunter die **Galerie**, standardmässig zugeklappt:
+Jede Änderung wird sofort gebaut und veröffentlicht. Klappt das nicht, bleibt alles beim Alten,
+und unter „Details“ steht, woran es lag.
 
-- *Alle Tortenformen* (11) in der gewählten Palette
-- *Alle Farbpaletten* (16) mit der gewählten Tortenform
-- *Alle Kombinationen* (176), nach Tortenform gruppiert und jeweils einzeln aufklappbar
+### Texte
 
-Antippen einer Karte übernimmt die Auswahl oben (gespeichert wird erst mit dem Knopf).
+- **Brief & Namen:** Im langen Brief macht eine Leerzeile einen neuen Absatz. Was du tippst,
+  sichert der Browser laufend als Entwurf. Läuft die Sitzung ab oder schliesst du den Tab
+  versehentlich, bietet die Konsole den Text beim nächsten Öffnen wieder an.
+- **Seitentexte:** Jeder Satz der Seite lässt sich ändern: Titel und Link-Vorschau, die
+  Begrüssung je nach Tageszeit, die Hinweise unter der Torte, der Umschlag, die Wunsch-Kerze
+  usw. Ein leeres Feld heisst Standardtext (grau angezeigt). `{name}` wird zu ihrem Namen,
+  `{from}` zu deinem. Die **Sprache** stellt alle Standardtexte auf Deutsch oder Englisch um.
+  Jedes Design hat seine eigenen Texte. Mit *Vorschau* siehst du die Änderung, bevor sie live geht.
 
-Im selben Formular, zugeklappt:
+### Fotos, Unterschrift, Musik
 
-- **Deko**: einzeln an/aus: Blumen & Blätter auf der Torte, Zuckerstreusel, Goldband & Blattgold,
-  die gepresste Blume auf dem Brief, Konfetti nach der letzten Kerze.
-- **Eigene Farben**: 14 Farbwähler (Hintergrund, Schrift, Akzent, Umschlag, Briefpapier, Torte oben/unten,
-  Guss, Kerzen, Blumen, Blätter, Streusel, Band & Schleife, Teller). Jeder startet bei der Farbe der Palette;
-  nur angehakte überschreiben sie, Schattierungen werden daraus berechnet. Seitenfarben gelten auch bei
-  „Nur die Torte“. „Alle eigenen Farben zurücksetzen“ geht zurück zur reinen Palette.
+- **Fotos:** mehrere auf einmal hochladen (JPG, PNG, WebP; zusammen max. 30 MB pro Upload,
+  höchstens 12). Ein Foto erscheint als Polaroid im Brief, ab zwei als **Diashow** zum Wischen,
+  auf Wunsch blättert sie von selbst weiter. Beim Hochladen werden die Fotos aufgerichtet,
+  verkleinert und **alle Metadaten entfernt** (GPS-Ort, Kamera, Zeit). iPhone-Fotos im
+  HEIC-Format vorher als JPG exportieren.
+- **Unterschrift:** mit dunklem Stift auf weisses Papier schreiben, fotografieren, eng
+  zuschneiden, hochladen (max. 3 MB). Ohne Bild steht dein Name in Schreibschrift da.
+- **Musik:** MP3, M4A oder OGG (max. 12 MB). Sie startet leise, sobald sie die Seite antippt
+  (Browser erlauben Ton erst nach einer Berührung). Unten rechts ist ein Knopf zum Ausschalten.
 
-In `site.env`: `HIDE_DECOR="flowers,confetti"` (Ids: flowers, sprinkles, gold, letterflower, confetti) und
-`CUSTOM_COLORS="top=#1d3557;bg=#fde2e4"` (Ids: siehe `colors` in `site/options.json`). Leer = alles an,
-keine eigenen Farben.
+### Torte und Torten-Editor
 
-| Tortenformen | Farbpaletten |
+Beim Design *Klassisch* kombinierst du 11 Tortenformen mit 16 Farbpaletten. Die Palette färbt
+wahlweise die ganze Seite oder nur die Torte. Blumen, Streusel, Gold, Briefblume und Konfetti
+lassen sich einzeln ausschalten, jede Farbe auch einzeln überschreiben. Die Galerie zeigt alle
+Kombinationen; ein Klick übernimmt sie.
+
+Im **Torten-Editor** malst du deine eigene Torte:
+
+- Farbeimer für ganze Teile (Stockwerk, Glasur, alle Blumen) oder einzelne Formen (ein Blütenblatt)
+- Pipette, Rückgängig/Wiederholen (Strg+Z / Strg+Y)
+- Sticker, Text in den Schriften der Seite, Pinsel
+- Hintergrund, Umschlag und Briefpapier gleich mitfärben
+
+Du kannst mehrere Torten speichern und eine davon live schalten.
+
+### Designs
+
+Drei Designs sind eingebaut: **Klassisch** (Salbeigrün, Creme, Altrosa), **Sternenhimmel**
+und **Luftballons**. *Vorschau* zeigt ein Design mit deinen echten Texten und Fotos in einem
+neuen Tab, nur für dich. Eigene Designs lädst du als Zip hoch. Vorher werden sie geprüft und
+testweise gebaut. Wie so ein Zip aufgebaut sein muss, steht in [DESIGNS.md](DESIGNS.md).
+*Herunterladen* beim Design Klassisch liefert eine fertige Vorlage.
+
+> Das JavaScript eines Designs läuft auf derselben Domain wie die Konsole. Lade deshalb nur
+> Designs hoch, die du selbst gebaut hast oder deren Code du kennst.
+
+### Extras
+
+- **Countdown:** Bis zum gewählten Zeitpunkt (mit Zeitzone) zeigt die Seite nur eine Karte mit
+  Tagen, Stunden, Minuten und Sekunden. Danach öffnet sie sich von selbst. Das ist eine
+  Überraschung, kein Schloss: Wer den Quelltext liest, findet den Inhalt trotzdem.
+- **Besuche:** Zeigt dir, wann die Seite geöffnet wurde, wann der Brief aufging und wann
+  die Wunsch-Kerze angezündet wurde. Gespeichert werden nur Zeit, Ereignis und Gerätetyp
+  (iPhone, Android, …), keine IP-Adressen. Deine eigenen Besuche aus einem Browser, mit dem
+  du in der Konsole angemeldet warst, zählen nicht. Standardmässig aus.
+- **Push aufs Handy (optional):** Mit der kostenlosen App [ntfy](https://ntfy.sh) bekommst du
+  eine Nachricht, sobald sie die Seite öffnet. In der App ein Thema mit einem langen,
+  zufälligen Namen abonnieren und dieselbe Adresse (`https://ntfy.sh/<thema>`) in der Konsole
+  eintragen; *Test-Nachricht senden* prüft es. Der Container braucht dafür Internetzugang
+  nach aussen (HTTPS).
+
+### Verlauf und Backup
+
+- **Verlauf:** Nach jeder Änderung sichert die Konsole den Stand (die letzten 25): Texte,
+  Brief, Fotos, Unterschrift, Musik, Seitentexte und die aktive gemalte Torte. Unveränderte
+  Fotos werden dabei nicht doppelt gespeichert. *Wiederherstellen* veröffentlicht einen alten
+  Stand. Geheimer Link und Domain bleiben dabei, wie sie jetzt sind.
+- **Backup herunterladen:** alles, was die Seite ausmacht, als eine Zip-Datei, auf Wunsch
+  mit den hochgeladenen Designs. Ohne Admin-Passwort und ohne Besuche. Das Backup enthält
+  den geheimen Link, also gut aufbewahren.
+- **Backup einspielen:** ersetzt Texte, Fotos, Musik und Einstellungen durch die aus dem
+  Backup, auch auf einem neuen Server (siehe [Umzug](#umzug-auf-einen-neuen-server)). Die
+  NPM-IP des Servers bleibt; der jetzige Stand landet vorher im Verlauf.
+
+### Anmeldung und Sicherheit
+
+- Passwort mindestens 10 Zeichen, gespeichert als scrypt-Hash.
+- Eine Sitzung endet nach 2 Stunden ohne Aktivität (spätestens nach 12 Stunden). Solange du
+  tippst, hält die Konsole sie offen.
+- **Fehlversuche:** Nach 5 falschen Passwörtern von einer IP-Adresse ist diese 15 Minuten
+  gesperrt. Gibt es insgesamt 30 Fehlversuche in 15 Minuten (etwa ein Angriff von vielen
+  Adressen), dürfen sich nur noch Browser anmelden, mit denen du schon einmal angemeldet warst.
+  So kann dich niemand aussperren.
+- Passwort vergessen: im Container `/opt/birthday/scripts/admin-reset.sh`. Es zeigt einen neuen
+  Setup-Code, damit legst du unter `/admin/` ein neues Passwort fest. Alle bisherigen Sitzungen
+  sind danach abgemeldet.
+
+---
+
+## Server im Detail
+
+### Container
+
+Unprivilegiert, Debian 13, `nesting=1`; 1 Kern, 256 MB RAM und 4 GB Disk genügen. Beispiel
+mit `pct create`: [deploy/pct-create.md](deploy/pct-create.md). Ohne Git im Container kannst
+du das Repo auch vom Proxmox-Host hineinkopieren:
+
+```bash
+git -C ~/birthday archive --format=tar.gz --prefix=birthday/ HEAD > /tmp/birthday.tar.gz && pct push <ID> /tmp/birthday.tar.gz /opt/birthday.tar.gz && pct exec <ID> -- tar -xzf /opt/birthday.tar.gz -C /opt
+```
+
+### site.env
+
+Die Einstellungen liegen in `/var/lib/birthday/site.env` (`/opt/birthday/site.env` zeigt per
+Symlink darauf). Die Datei wird nur gelesen, nie ausgeführt; alle Werte werden HTML-escaped.
+Ausser `NPM_IP` lässt sich alles in der Konsole ändern.
+
+| Schlüssel | Bedeutung |
 |---|---|
-| Zweistöckig mit Guss, Dreistöckig, Drip Cake, Naked Cake, Sahnetorte, Streusel-Party, Modern & hoch, Tupfen & Streifen, Ombré, Blumenkranz, Mit Schleife | Salbei & Rosé, Rosengarten, Lavendel, Pfirsich, Minze, Himmelblau, Zitrone, Schokolade, Erdbeere, Champagner & Gold, Nachtblau & Gold, Koralle & Türkis, Pistazie, Beere, Regenbogen, Schwarz, Weiss & Gold |
+| `HER_NAME`, `YOUR_NAME` | ihr Name, dein Name |
+| `CANDLES` | Kerzen, 1–15 |
+| `MESSAGE`, `PS` | kurze Nachricht und P.S.; `\n` = Zeilenumbruch |
+| `DOMAIN` | öffentlicher Hostname ohne `https://` (für Link und Vorschaubild) |
+| `NPM_IP` | IPv4 von Nginx Proxy Manager: nur diese Adresse darf auf Port 80, nginx vertraut ihrem `X-Real-IP` |
+| `SECRET` | der geheime Pfad; leer = wird erzeugt |
+| `DESIGN` | aktives Design (`default` = Klassisch) |
+| `CAKE_STYLE`, `PALETTE`, `PALETTE_SCOPE`, `HIDE_DECOR`, `CUSTOM_COLORS`, `CAKE_CUSTOM` | Torte, Farben, Deko, gemalte Torte |
+| `PAGE_LANG` | Sprache der Seitentexte, `de` oder `en` |
+| `REVEAL_AT`, `REVEAL_TEXT`, `TIMEZONE` | Countdown, z. B. `2026-12-24T00:00+01:00` |
+| `MUSIC`, `PHOTO_AUTOPLAY` | `on`/`off` |
+| `NOTIFY`, `NOTIFY_URL` | Besuche erfassen (`on`/`off`), optionale ntfy-Adresse |
 
-Im Container geht es auch ohne Konsole: `CAKE_STYLE`, `PALETTE` und `PALETTE_SCOPE` (`page`/`cake`)
-in `/var/lib/birthday/site.env`, die Ids stehen in `site/options.json`.
+Wer lieber im Terminal arbeitet: `nano /var/lib/birthday/site.env`, dann
+`/opt/birthday/scripts/update-site.sh`.
 
-### Torten-Editor
+### Was install.sh macht
 
-*Eigene Torten → Neue Torte malen* (oder `https://DOMAIN/admin/editor/`) öffnet einen Editor, in dem
-du die Torte **und** die Seite selbst anmalst. Er zeigt die ganze Seite im Kleinen: Hintergrund,
-Schrift, Torte mit deiner Kerzenzahl, Umschlag mit Siegel und Briefpapier.
+Das Skript kann beliebig oft laufen; es bringt alles auf den Stand des Repos.
 
-| Werkzeug | Was es tut |
-|---|---|
-| 🪣 Eimer (B) | Klick färbt mit der aktuellen Farbe. **Ganze Teile**: ein Klick färbt einen ganzen Teil (z. B. die obere Etage, alle Blumen, alle Kerzen, den Hintergrund). **Einzeln**: nur die angeklickte Form, z. B. ein Blütenblatt, eine Kerze, ein Streusel. Licht und Schatten werden aus der Farbe berechnet. |
-| 💧 Pipette (I) | übernimmt die Farbe der angeklickten Stelle |
-| ✋ Verschieben (V) | Sticker, Text und Pinselstriche anklicken und ziehen; rechts Grösse, Drehung, Reihenfolge, Löschen (auch Entf/Pfeiltasten) |
-| 🖌️ Pinsel (P) | frei malen, Breite einstellbar |
-| ⭐ Sticker (S) | Herz, Stern, Funkeln, Rose, Erdbeere, Kirschen, Macaron, Schmetterling, Krone, Ballon, Wimpel, Blatt |
-| 🔤 Text (T) | z. B. „Mia 30“ auf die Torte, in Schreibschrift, elegant kursiv, klassisch oder rund, mit Zuckerguss-Rand |
+1. Installiert `nginx ufw unattended-upgrades librsvg2-bin imagemagick python3 tzdata curl sudo`
+   und schaltet automatische Sicherheitsupdates ein.
+2. Richtet nginx ein (`conf.d/birthday-http.conf`, `sites-available/birthday`) und sorgt für
+   `server_tokens off;`.
+3. Legt den Systembenutzer `birthday` an und verschiebt die Konfiguration nach
+   `/var/lib/birthday`.
+4. Baut und veröffentlicht die Seite **als Benutzer `birthday`**, nicht als root. So kann ein
+   Fehler in der Konsole nie zu root-Rechten führen.
+5. Firewall: `ufw` mit „default deny incoming“, `22/tcp` offen, `80/tcp` nur von `NPM_IP`.
+   Startet ufw im unprivilegierten Container nicht, richtet es dieselben Regeln mit
+   `nftables` ein.
+6. Installiert und startet `birthday-admin.service` (gehärtet: eigener Benutzer, darf nur
+   seine Ordner schreiben).
+7. Prüft per `curl`, dass die Seite antwortet, und zeigt Link, Admin-URL und Setup-Code.
 
-Dazu: Rückgängig/Wiederholen (Strg+Z / Strg+Y), zuletzt benutzte Farben, die Farben der Palette als
-Vorlage, und unter *Grundlage & Deko* Tortenform, Palette und die Deko-Schalter als Ausgangspunkt.
+### Nginx Proxy Manager
 
-Torten speicherst du unter einem Namen (*Speichern*, *Als Kopie*), beliebig viele (max. 30). *Vorschau*
-zeigt die ganze Seite mit der Torte, ohne zu speichern; *Live schalten* veröffentlicht sie. Ist eine
-gemalte Torte live, wird sie beim Speichern sofort neu veröffentlicht. Die Liste *Eigene Torten* im
-Dashboard zeigt alle mit Vorschaubild (Bearbeiten, Live schalten, Löschen). *Torte & Farben →
-Speichern & veröffentlichen* schaltet zurück auf eine normale Tortenform.
+Siehe [Schnellstart, Schritt 3](#3-proxy-host-in-nginx-proxy-manager). Die Security-Header
+(CSP, `X-Frame-Options`, `Referrer-Policy` …) setzt nginx im Container, HSTS setzt NPM.
+Im Tab *Advanced* nichts eintragen.
 
-Gespeichert wird in `/var/lib/birthday/cakes/<id>.json`; live ist die Torte aus `CAKE_CUSTOM="<id>"` in `site.env`.
+### Mit Cloudflare davor
 
-Alle Designs nutzen dieselben Einstellungen (Namen, Kerzenzahl, Nachricht, Brief, Foto, Unterschrift, P.S.),
-du kannst also jederzeit wechseln. **Vorschau** baut ein Design mit deinen aktuellen Inhalten und
-öffnet es in einem neuen Tab unter `/admin/preview/<id>/`. Das sieht nur, wer in der Konsole angemeldet
-ist (nginx fragt die Konsole), und der geheime Link bleibt unverändert. **Aktivieren** schaltet es live.
+Läuft die Domain über Cloudflare (orange Wolke):
 
-Wie ein eigenes Design-Zip aufgebaut sein muss, steht in [DESIGNS.md](DESIGNS.md) (auch in der
-Konsole verlinkt). Am schnellsten: das Design „Klassisch“ herunterladen, als Vorlage ändern,
-wieder hochladen. Hochgeladene Designs werden geprüft und testweise gebaut, bevor sie live gehen.
+- **SSL/TLS-Modus „Full (strict)“**, dann passt das NPM-Zertifikat.
+- **Cache:** `/admin/*` nie cachen (Cache Rule „Bypass cache“). Die Seite selbst schickt
+  passende Cache-Header; HTML cacht Cloudflare ohnehin nicht.
+- **Besucher-IP:** NPM sieht dann die Adressen von Cloudflare, nicht die der Besucher.
+  Länder-Sperren (GeoIP) deshalb in Cloudflare machen (WAF-Regel nach Land), nicht in der
+  Firewall dahinter. Auch die Sperre nach 5 Fehlversuchen zählt dann pro Cloudflare-Knoten;
+  wer das genauer will, lässt NPM die echte IP aus `CF-Connecting-IP` übernehmen.
+- **Link-Vorschauen:** Dienste wie WhatsApp holen `og.png` von Servern im Ausland. Blockierst
+  du Länder, bleibt die Vorschau leer; der Link funktioniert trotzdem.
 
-**Passwort vergessen:**
+---
 
-```bash
-/opt/birthday/scripts/admin-reset.sh
-```
+## Updates, Backup und Umzug
 
-Das löscht das Passwort, meldet alle ab und zeigt einen neuen Setup-Code.
-
-**Sicherheit:** Passwort als scrypt-Hash, Sitzungs-Cookie `HttpOnly`/`Secure`/`SameSite=Strict`,
-CSRF-Token auf jedem Formular, nach 5 Fehlversuchen 15 Minuten Sperre pro IP. Wer die Konsole
-zusätzlich abschotten will: in NPM eine *Custom Location* `/admin/` mit Access List (z. B. nur
-dein Heimnetz/VPN) anlegen, oder bei Cloudflare eine Access-Regel für `/admin/*`.
-
-> Mit Cloudflare davor sieht die Konsole als Client-IP die von Cloudflare. Die
-> Fehlversuchssperre gilt dann pro Cloudflare-Knoten, nicht pro Besucher.
-
-`NPM_IP` steuert Firewall und nginx und ist deshalb nur im Container änderbar:
-`nano /var/lib/birthday/site.env` und danach `/opt/birthday/scripts/install.sh`.
-
-Logs der Konsole: `journalctl -u birthday-admin -n 50`.
-
-## 4. Testen
-
-- [ ] `https://DOMAIN/` (ohne Geheimnis) → 404
-- [ ] Der geheime Link `https://DOMAIN/<SECRET>/` lädt auf dem Handy: Torte mit der richtigen Zahl Kerzen, Flammen flackern
-- [ ] Jede Flamme antippen: sie geht aus, kleiner Rauch, (Android) kurze Vibration
-- [ ] Letzte Kerze: Konfetti, nach ca. 1 s kommt der Umschlag „Für …“
-- [ ] Oben steht je nach Uhrzeit „Guten Morgen / Schönen Tag / Schönen Abend / Gute Nacht · für dich“
-- [ ] Umschlag antippen: er öffnet sich, der Brief entfaltet sich (mit `letter.txt`-Text, falls vorhanden),
-      gepresste Blume oben rechts, Unterschrift (Bild, falls `signature.*` da ist)
-- [ ] „P.S.“ antippen (falls `PS` gesetzt): Zettel klappt auf
-- [ ] „Eine Kerze für deinen Wunsch“: Wunsch tippen, Kerze auspusten, der Text steigt auf und
-      verschwindet, „Möge er in Erfüllung gehen.“, „Zurück zum Brief“
-- [ ] „Nochmal anzünden“ setzt alles zurück
-- [ ] `http://DOMAIN/` leitet auf https um (Force SSL)
-- [ ] Header prüfen:
-      `curl -sI https://DOMAIN/<SECRET>/ | grep -iE 'content-security|strict-transport|x-frame|server'`
-      → CSP, HSTS, `X-Frame-Options: DENY`, kein nginx-Versionsstring
-- [ ] `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://DOMAIN/` → `405`
-- [ ] `curl -s -o /dev/null -w '%{http_code}\n' https://DOMAIN/.env` → `403`
-- [ ] Vom LAN aus direkt `http://<Container-IP>/` → **keine Verbindung** (nur NPM darf auf Port 80)
-- [ ] Link in einem Chat schicken: Vorschau mit Bild „Etwas Kleines für dich“ (siehe GeoIP-Hinweis)
-- [ ] Browser-Konsole: keine Fehler, keine CSP-Verletzungen
-- [ ] `https://DOMAIN/admin/` zeigt „Admin einrichten“, mit Setup-Code Passwort festlegen
-- [ ] In der Konsole Kerzenzahl ändern, speichern: der geheime Link zeigt die neue Zahl
-
-Automatischer Test (lokal oder im Container, wenn Node und Playwright da sind):
-
-```bash
-node tests/smoke.cjs "http://127.0.0.1/$(grep '^SECRET' site.env | tail -1 | cut -d'"' -f2)/"
-```
-
-Er läuft mit 390×844 (Touch) durch: alle Kerzen antippen, Umschlag öffnen, Brief,
-Blume, Unterschrift, P.S. und Wunschkerze prüfen, zweimal nochmal anzünden, dann
-Tastatur und reduced motion. Er schlägt fehl bei
-Konsolenfehlern, CSP-Verletzungen oder externen Requests.
-
-Test der Admin-Konsole (lokal; braucht `rsvg-convert`, ImageMagick, perl):
-
-```bash
-python3 tests/admin_test.py
-```
-
-## 5. Später ändern
-
-Am einfachsten in der Admin-Konsole. Oder `site.env` im Container bearbeiten und neu ausrollen:
-
-```bash
-nano /var/lib/birthday/site.env && /opt/birthday/scripts/update-site.sh
-```
-
-Jedes Update bekommt eine neue Cache-Version (`?v=<Zeit>-<Hash>`). `index.html`
-wird immer revalidiert (`Cache-Control: no-cache`), also holt jeder Browser sofort
-das passende `app.js`/`style.css`, nie eine alte Kombination.
-
-Code-Änderungen: `git pull` und danach `./scripts/install.sh`. Das schadet nie (idempotent),
-übernimmt nginx-Änderungen und startet die Admin-Konsole mit dem neuen Code neu:
+### Update auf eine neue Version
 
 ```bash
 cd /opt/birthday && git pull && ./scripts/install.sh
 ```
 
-## 6. Abbauen
+Das schadet nie: Es übernimmt neue nginx-Einstellungen, baut die Seite neu und startet die
+Konsole mit dem neuen Code. Deine Inhalte bleiben, wie sie sind. Hat ein früher
+hochgeladenes Design inzwischen dieselbe Id wie ein eingebautes, heisst es danach
+`<id>-eigen`; die Konsole sagt Bescheid.
+
+### Backup
+
+Am einfachsten in der Konsole (*System → Backup herunterladen*). Im Terminal geht es so
+(enthält auch Passwort-Hash und Verlauf):
+
+```bash
+tar -C /var/lib -czf ~/birthday-backup.tgz birthday
+```
+
+### Umzug auf einen neuen Server
+
+1. Auf dem alten Server in der Konsole ein Backup herunterladen.
+2. Den neuen Container wie im [Schnellstart](#schnellstart) einrichten.
+3. In der neuen Konsole *System → Backup einspielen*. Der geheime Link bleibt derselbe,
+   schon verschickte Links und QR-Codes funktionieren weiter.
+4. In NPM den Proxy Host auf die neue Container-IP umstellen.
+
+### Abbauen
 
 ```bash
 cd /opt/birthday && ./scripts/teardown.sh
 ```
 
-Das stoppt und deaktiviert nginx und die Admin-Konsole, löscht `/var/www/birthday`, die
-nginx-Configs und den systemd-Dienst und entfernt die Firewall-Regel für Port 80 (SSH und
-deny-in bleiben). `/var/lib/birthday` (Einstellungen, Uploads, Designs, Passwort) bleibt;
-löschen mit `rm -rf /var/lib/birthday && userdel birthday`. Danach den
-Proxy Host in NPM deaktivieren oder löschen. Oder gleich den ganzen Container
-entsorgen: `pct stop 999 && pct destroy 999`.
+Das stoppt nginx und die Konsole, löscht die Web-Ordner, die nginx-Konfiguration und den Dienst
+und entfernt die Firewall-Regel für Port 80 (SSH und „deny incoming“ bleiben). Deine Inhalte in
+`/var/lib/birthday` bleiben. Ganz weg damit:
 
-## Lokale Vorschau
+```bash
+rm -rf /var/lib/birthday && userdel birthday && rm -f /opt/birthday/site.env /opt/birthday/letter.txt
+```
+
+Danach den Proxy Host in NPM löschen. Oder gleich den ganzen Container entsorgen
+(`pct stop <ID> && pct destroy <ID>`).
+
+---
+
+## Testen
+
+**Von Hand, am besten auf dem Handy:**
+
+- [ ] `https://DOMAIN/` (ohne Geheimnis) → 404
+- [ ] Der geheime Link lädt: Torte mit der richtigen Kerzenzahl, Flammen flackern
+- [ ] Jede Flamme antippen: sie geht aus, ein wenig Rauch
+- [ ] Letzte Kerze: Konfetti, dann kommt der Umschlag „Für …“
+- [ ] Umschlag öffnen: Brief mit Nachricht, Brieftext, Foto(s), Unterschrift; „P.S.“ klappt auf
+- [ ] Wunsch-Kerze: Wunsch tippen, auspusten, „Zurück zum Brief“; „Nochmal anzünden“ setzt alles zurück
+- [ ] Mit Countdown: Karte mit der Zeit bis zum Geburtstag; nach Ablauf öffnet sich die Seite
+- [ ] Mit Musik: startet nach dem ersten Antippen, der Knopf unten rechts schaltet sie aus
+- [ ] Link in einem Chat schicken: Vorschau mit Bild
+- [ ] Browser-Konsole: keine Fehler, keine CSP-Meldungen
+
+**Header und Firewall:**
+
+```bash
+curl -sI https://DOMAIN/<SECRET>/ | grep -iE 'content-security|strict-transport|x-frame|server'
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://DOMAIN/        # 405
+curl -s -o /dev/null -w '%{http_code}\n' https://DOMAIN/.env            # 403
+```
+
+Vom LAN aus direkt `http://<Container-IP>/` → **keine Verbindung** (nur NPM darf auf Port 80).
+
+**Automatische Tests** (lokal oder im Container):
+
+```bash
+python3 tests/admin_test.py                       # Admin-Konsole von A bis Z; braucht rsvg-convert, ImageMagick, perl
+node tests/smoke.cjs "http://127.0.0.1/<SECRET>/" # die Seite im Headless-Browser (Playwright)
+```
+
+`smoke.cjs` spielt die Seite mit 390×844 (Touch) durch: alle Kerzen, Umschlag, Brief, P.S.,
+Wunsch-Kerze, nochmal anzünden, dann Tastatur und reduced motion. Er schlägt fehl bei
+Konsolenfehlern, CSP-Verletzungen oder externen Requests.
+
+---
+
+## Fehlersuche
+
+| Problem | Ursache und Lösung |
+|---|---|
+| **502 Bad Gateway** (NPM oder Cloudflare) | NPM erreicht den Container nicht. Stimmt die IP im Proxy Host? Steht in `site.env` die richtige `NPM_IP` (nur sie darf auf Port 80)? Nach einer Änderung `./scripts/install.sh`. Liegt der Container im richtigen Netz/VLAN? Test vom NPM-Host: `curl -I http://<Container-IP>/` |
+| **404 auf der Domain** | Normal: Die Seite liegt nur unter `/<SECRET>/`. Den Link zeigt die Konsole oder `grep '^SECRET=' /var/lib/birthday/site.env`. |
+| **`/admin/` gibt 502** | Die Konsole läuft nicht: `systemctl status birthday-admin`, Log mit `journalctl -u birthday-admin -n 50`. |
+| **Setup-Code/Passwort vergessen** | `/opt/birthday/scripts/admin-reset.sh` |
+| **„Zu viele Fehlversuche“** | 15 Minuten warten oder einen Browser nehmen, mit dem du schon angemeldet warst. |
+| **„Sitzung abgelaufen“ beim Speichern** | Neu anmelden; die Konsole bringt dich in denselben Bereich zurück und bietet den getippten Text als Entwurf an. |
+| **`git pull` fragt nach einem Passwort** | Privates Repo: Personal Access Token als Passwort (siehe Schnellstart). |
+| **„Config not found“ nach Neuinstallation** | Alte Symlinks: `rm -f /opt/birthday/site.env /opt/birthday/letter.txt`, dann den Einzeiler nochmal. |
+| **Umlaute kaputt** | Datei war nicht als UTF-8 gespeichert. Die Konsole liest sie trotzdem und zeigt einen Hinweis; einmal speichern repariert sie. |
+| **Änderung erscheint nicht** | In der Konsole nach einer roten Meldung schauen („Details“). Die Seite lädt neue Versionen sofort, notfalls neu laden. |
+| **Push-Nachricht kommt nicht** | *Test-Nachricht senden* in *Extras*; der Container braucht ausgehendes HTTPS zu ntfy.sh. |
+| **Design wird abgelehnt** | Die Meldung nennt den Grund; Regeln in [DESIGNS.md](DESIGNS.md). |
+
+Logs: `journalctl -u birthday-admin` (Konsole), `/var/log/nginx/error.log` (nginx).
+
+---
+
+## Technische Referenz
+
+### Aufbau des Repos
+
+```
+site/                 eingebautes Design „Klassisch“ (index.html mit Platzhaltern, style.css, app.js,
+                      cake.js zeichnet die Torte, options.json Tortenformen/Paletten, texts.json Seitentexte)
+designs/              weitere eingebaute Designs: sternenhimmel/, luftballons/
+extras/               Countdown, Musik-Knopf, Diashow, Besuche (vom Build in jedes Design eingefügt)
+admin/                Admin-Konsole: server.py (nur Python-Standardbibliothek), static/ (CSS, JS, Editor, QR-Code)
+scripts/install.sh    komplettes Setup (idempotent)
+scripts/update-site.sh Seite neu bauen und veröffentlichen
+scripts/admin-reset.sh Passwort vergessen: neuer Setup-Code
+scripts/teardown.sh   alles wieder abbauen (Inhalte bleiben)
+scripts/publish.sh    bauen + veröffentlichen als Dienstbenutzer (nutzt die Konsole)
+scripts/build.sh      nur bauen (lokale Vorschau)
+scripts/lib.sh        gemeinsamer Code der Skripte
+deploy/               nginx-Konfiguration, systemd-Dienst, Beispiel für pct create
+tests/                admin_test.py (Konsole), smoke.cjs (Seite im Browser)
+DESIGNS.md            Anleitung für eigene Designs
+licenses/             Lizenzen der Schriften (SIL Open Font License 1.1)
+```
+
+### Wo liegt was im Container
+
+| Pfad | Inhalt |
+|---|---|
+| `/opt/birthday` | das Repo (Code und eingebaute Designs), gehört root |
+| `/var/lib/birthday/site.env`, `letter.txt` | Einstellungen und Brief |
+| `/var/lib/birthday/photos/` | Fotos (`photos.json` + verkleinerte JPGs ohne Metadaten) |
+| `/var/lib/birthday/signature.*`, `music.*` | Unterschrift, Musik |
+| `/var/lib/birthday/texts/<design>.json` | geänderte Seitentexte pro Design |
+| `/var/lib/birthday/cakes/<id>.json` | im Editor gemalte Torten |
+| `/var/lib/birthday/designs/<id>/` | hochgeladene Designs |
+| `/var/lib/birthday/history/` | Verlauf (Versionen und Dateien, jede nur einmal gespeichert) |
+| `/var/lib/birthday/admin/` | Passwort-Hash, Setup-Code, Besuche, Hinweise (nur für `birthday` lesbar) |
+| `/var/www/birthday/<SECRET>/` | die veröffentlichte Seite |
+| `/var/www/birthday-preview/<id>/` | Vorschauen (nur angemeldet unter `/admin/preview/`, nach 24 h gelöscht) |
+
+### Sicherheit
+
+- **CSP** der Seite: `default-src 'none'`, Skripte, Styles, Bilder, Schriften und Medien nur
+  vom eigenen Server, kein Inline-Code, `frame-ancestors 'none'`. Dazu `X-Frame-Options`,
+  `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `Permissions-Policy`,
+  `X-Robots-Tag: noindex`. Nur GET/HEAD (POST nur unter `/admin/`), Rate-Limits pro IP.
+- **Konsole:** Cookies `HttpOnly`, `Secure`, `SameSite=Strict`; CSRF-Token in jedem
+  Formular; fremde Herkunft (`Sec-Fetch-Site: cross-site`) wird abgelehnt. Anfragen ohne
+  Anmeldung werden gar nicht erst gelesen (ausser den kleinen Login-Formularen).
+- **Uploads:** Fotos werden mit ImageMagick neu geschrieben (Metadaten weg), Zips auf Pfade,
+  Dateitypen, Grössen und Symlinks geprüft und vor dem Aktivieren testweise gebaut.
+- **Rechte:** Die Konsole und alle Builds laufen als `birthday`. Die root-Skripte folgen keinen
+  Symlinks aus dessen Ordnern.
+
+### Lokale Vorschau
 
 ```bash
 cp site.env.example site.env && ./scripts/build.sh && python3 -m http.server -d build 8000
 # dann http://localhost:8000/ öffnen
 ```
 
-(braucht `rsvg-convert`; ohne die nginx-Header, also nur zum Anschauen). Ein anderes Design
-lokal bauen: `BIRTHDAY_DESIGN_DIR=/pfad/zum/design ./scripts/build.sh`.
+Braucht `bash`, `perl`, `python3` und `rsvg-convert` (Fotos: ImageMagick). Die Vorschau hat
+keine nginx-Header, ist also nur zum Anschauen. Ein anderes Design lokal bauen:
+`BIRTHDAY_DESIGN_DIR=/pfad/zum/design ./scripts/build.sh`.

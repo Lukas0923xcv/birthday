@@ -489,9 +489,6 @@
     updateStatus();
 
     greeting();
-    // The build writes alt="Foto" on the letter's photo: use the page's language.
-    const photo = letterPaper.querySelector('.photo img');
-    if (photo) photo.alt = T('photo_alt', 'Foto');
     againBtn.addEventListener('click', reset);
     envButton.addEventListener('click', openEnvelope);
     psTab.addEventListener('click', () => togglePs());

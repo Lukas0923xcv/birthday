@@ -666,6 +666,37 @@ def run(base, state, web, preview):
     _, html = c.dashboard()
     check("Windows-1252" not in html, "warning gone after saving")
 
+    print("Page texts:")
+    _, html = c.dashboard("texte")
+    check("Seitentexte" in html and 'name="t_envelope_hint"' in html and 'placeholder="Tippe, um ihn zu öffnen"' in html,
+          "page texts of the active design listed with the default as placeholder")
+    st, _, _ = c.post("/admin/texts", {"csrf": csrf, "design": "default", "PAGE_LANG": "de", "action": "save",
+                                       "t_envelope_hint": "Mach auf, {name} <3", "t_wish_open": "Eine Kerze für deinen Wunsch",
+                                       "t_title": "Zeile 1\r\nZeile 2"})
+    over = json.load(open(os.path.join(state, "texts", "default.json")))
+    check(over == {"envelope_hint": "Mach auf, {name} <3", "title": "Zeile 1\nZeile 2"},
+          f"only changed texts stored ({over})")
+    idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
+    check("Mach auf, Lea &lt;3" in idx and "Zeile 1<br>Zeile 2" in idx, "own texts published ({name} filled in, escaped)")
+    check(not os.path.exists(os.path.join(web, secret, "texts.json")), "texts.json itself is not published")
+    st, h, _ = c.post("/admin/texts", {"csrf": csrf, "design": "default", "PAGE_LANG": "en", "action": "preview",
+                                       "t_envelope_hint": "Preview only"})
+    pidx = open(os.path.join(preview, "default", "index.html"), encoding="utf-8").read()
+    check(st == 303 and h.get("Location") == "/admin/preview/default/" and '<html lang="en"' in pidx
+          and "Preview only" in pidx and "Make a wish." not in idx, "preview shows unsaved texts, live page unchanged")
+    check(env_value(state, "PAGE_LANG") in (None, "", "de"), "preview doesn't change the language")
+    c.post("/admin/texts", {"csrf": csrf, "design": "default", "PAGE_LANG": "en", "action": "save"})
+    idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
+    check('<html lang="en"' in idx and "Make a wish." in idx and "Tap to open" in idx, "English page")
+    check(env_value(state, "PAGE_LANG") == "en", "language saved")
+    c.post("/admin/texts", {"csrf": csrf, "design": "default", "PAGE_LANG": "de", "action": "reset", "t_title": "x"})
+    check(not os.path.exists(os.path.join(state, "texts", "default.json")), "reset removes all own texts")
+    _, html = c.dashboard("texte&design=sternenhimmel")
+    check('name="design" value="sternenhimmel"' in html and "nicht aktiv" in html, "texts of another design editable")
+    c.post("/admin/texts", {"csrf": csrf, "design": "nope", "action": "save"})
+    _, html = c.dashboard()
+    check(any(k == "error" for k, _ in c.flashes(html)), "unknown design rejected")
+
     print("Version history:")
     versions = sorted(os.listdir(os.path.join(state, "history", "versions")))
     check(len(versions) >= 5, f"every change recorded a version ({len(versions)})")

@@ -213,7 +213,7 @@ for t in spec.get("texts", []):
     v = over.get(tid)
     if not isinstance(v, str) or not v.strip():
         v = t.get(lang) or t.get(langs[0]) or ""
-    vals[tid] = v.replace("{name}", her).replace("{from}", you)
+    vals[tid] = re.sub(r"\{(name|from)\}", lambda m: her if m.group(1) == "name" else you, v)
 def esc(s):
     return html.escape(s, quote=True).replace("__", "_&#95;").replace("\n", "<br>")
 with open(page_path, encoding="utf-8") as f:
@@ -260,12 +260,13 @@ if mode == "photos":
     elif legacy_size:
         w, h = (int(x) for x in legacy_size.split())
         items.append(("photo.jpg", (w, h), env.get("B_PHOTO_CAPTION", "")))
-    word = "Foto" if lang == "de" else "Photo"
+    # alt text: the design's photo_alt text (filled in later by TEXTS_PY) or a default
+    word = env.get("B_PHOTO_ALT_RAW") or ("Foto" if lang == "de" else "Photo")
     def fig(src, size, cap, alt, lazy):
         dims = f' width="{size[0]}" height="{size[1]}"' if size else ""
         more = ' loading="lazy"' if lazy else ""
         cap = f"<figcaption>{esc(cap)}</figcaption>" if cap.strip() else ""
-        return f'<figure class="photo"><img src="{src}?v={esc(version)}"{dims} alt="{esc(alt)}" decoding="async"{more}>{cap}</figure>'
+        return f'<figure class="photo"><img src="{src}?v={esc(version)}"{dims} alt="{alt}" decoding="async"{more}>{cap}</figure>'
     if len(items) == 1:
         print(fig(*items[0], word, False), end="")
     elif items:
@@ -420,7 +421,7 @@ build_site() {
   mkdir -p "$out"
   # All design files except index.html (filled in below), design.json and
   # docs. Regular files only: symlinks are never followed or copied.
-  (cd "$SITE_SRC" && find . -type f ! -path './index.html' ! -path './design.json' ! -name '*.md' ! -name '.*' -print0 \
+  (cd "$SITE_SRC" && find . -type f ! -path './index.html' ! -path './design.json' ! -path './texts.json' ! -name '*.md' ! -name '.*' -print0 \
     | tar --null -T - -cf -) | tar -C "$out" --no-same-owner -xf -
   if [[ -n "$sig_src" ]]; then
     # Like the photo: upright and without EXIF/GPS (a phone photo of the signature).
@@ -433,7 +434,9 @@ build_site() {
       || die "Could not process $photo_src"
     photo_size="$("$IM" "$out/photo.jpg" -format '%w %h' info:)"
   fi
-  photo_html="$(B_LANG="$PAGE_LANG" B_PHOTO_CAPTION="$PHOTO_CAPTION" \
+  local alt_raw=""
+  if [[ -f "$SITE_SRC/texts.json" ]] && grep -q '"photo_alt"' "$SITE_SRC/texts.json"; then alt_raw="__T_PHOTO_ALT__"; fi
+  photo_html="$(B_LANG="$PAGE_LANG" B_PHOTO_CAPTION="$PHOTO_CAPTION" B_PHOTO_ALT_RAW="$alt_raw" \
     python3 -I -c "$EXTRAS_PY" photos "$out" "$VERSION" "$photos_json" "$photo_size")" \
     || die "Could not prepare the photos."
   local music_name=""
