@@ -3,6 +3,13 @@
 // Luftballons: one balloon per candle; pop them all, then confetti and the letter.
 (() => {
   const NS = 'http://www.w3.org/2000/svg';
+
+  // Page texts in the page's language (texts.js, built from texts.json and the
+  // admin's changes). The German defaults below are only a fallback.
+  const TX = window.BDAY_TEXTS && typeof window.BDAY_TEXTS === 'object' ? window.BDAY_TEXTS : {};
+  const T = (id, fallback, vars) => String(typeof TX[id] === 'string' && TX[id] ? TX[id] : fallback)
+    .replace(/\{(\w+)\}/g, (m, k) => (vars && Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
+
   const COLORS = ['#f28b82', '#f7b267', '#7fc8a9', '#8ab6f9', '#b69cf0', '#f49ac1', '#f6d365'];
   const count = Math.min(15, Math.max(1, Number.parseInt(document.body.dataset.candles, 10) || 5));
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -16,7 +23,10 @@
   const greeting = document.getElementById('greeting');
 
   const h = new Date().getHours();
-  greeting.textContent = `${h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Schönen Tag' : h < 22 ? 'Schönen Abend' : 'Gute Nacht'} · für dich`;
+  const night = T('greeting_night', 'Gute Nacht');
+  const hello = h < 5 ? night : h < 11 ? T('greeting_morning', 'Guten Morgen') : h < 18 ? T('greeting_day', 'Schönen Tag') : h < 22 ? T('greeting_evening', 'Schönen Abend') : night;
+  greeting.textContent = `${hello} ${T('greeting_suffix', '· für dich')}`;
+
 
   function el(name, attrs) {
     const e = document.createElementNS(NS, name);
@@ -45,7 +55,7 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'balloon';
-      b.setAttribute('aria-label', `Ballon ${i + 1} von ${count}`);
+      b.setAttribute('aria-label', T('balloon_aria', 'Ballon {nr} von {n}', { nr: i + 1, n: count }));
       const c = COLORS[i % COLORS.length];
       b.style.setProperty('--c', c);
       b.style.setProperty('--w', `${w}px`);
@@ -62,10 +72,10 @@
   }
 
   function updateStatus() {
-    if (left === count) status.textContent = count === 1 ? 'Tippe auf den Ballon' : 'Tippe auf jeden Ballon';
-    else if (left > 1) status.textContent = `Noch ${left} Ballons`;
-    else if (left === 1) status.textContent = 'Noch einer!';
-    else status.textContent = 'Geschafft! 🎉';
+    if (left === count) status.textContent = count === 1 ? T('status_start_one', 'Tippe auf den Ballon') : T('status_start', 'Tippe auf jeden Ballon');
+    else if (left > 1) status.textContent = T('status_left_many', 'Noch {n} Ballons', { n: left });
+    else if (left === 1) status.textContent = T('status_left_one', 'Noch einer!', { n: left });
+    else status.textContent = T('status_done', 'Geschafft! 🎉');
   }
 
   function burst(b, c) {
@@ -87,7 +97,7 @@
     if (b.classList.contains('popped')) return;
     b.classList.add('popped');
     b.setAttribute('aria-disabled', 'true');
-    b.setAttribute('aria-label', 'Geplatzt');
+    b.setAttribute('aria-label', T('balloon_popped_aria', 'Geplatzt'));
     if (navigator.vibrate) navigator.vibrate(18);
     burst(b, c);
     left -= 1;

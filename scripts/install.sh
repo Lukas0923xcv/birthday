@@ -23,7 +23,7 @@ export DEBIAN_FRONTEND=noninteractive
 # --- Packages ---------------------------------------------------------------
 log "Installing packages"
 apt-get update -q
-apt-get install -y -q sudo nginx ufw unattended-upgrades librsvg2-bin curl imagemagick python3
+apt-get install -y -q sudo nginx ufw unattended-upgrades librsvg2-bin curl imagemagick python3 tzdata
 
 # --- Unattended upgrades ----------------------------------------------------
 log "Enabling unattended-upgrades"
@@ -54,14 +54,12 @@ ensure_server_tokens_off
 
 # --- Service user and state ------------------------------------------------
 ensure_service_user
-ensure_setup_code
 fix_state_perms
 ensure_preview_root
 
 # --- Site -------------------------------------------------------------------
 log "Building and deploying the site"
-deploy_site
-fix_state_perms   # ensure_secret may have touched site.env
+publish_site
 
 # --- Firewall ---------------------------------------------------------------
 FIREWALL_OK=1

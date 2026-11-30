@@ -5,6 +5,13 @@
   'use strict';
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  // Page texts in the page's language (texts.js, built from texts.json and the
+  // admin's changes). The German defaults below are only a fallback.
+  const TX = window.BDAY_TEXTS && typeof window.BDAY_TEXTS === 'object' ? window.BDAY_TEXTS : {};
+  const T = (id, fallback, vars) => String(typeof TX[id] === 'string' && TX[id] ? TX[id] : fallback)
+    .replace(/\{(\w+)\}/g, (m, k) => (vars && Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
+
   const MIN_CANDLES = 1;
   const MAX_CANDLES = 15;
 
@@ -68,6 +75,9 @@
 
   const f1 = (n) => Number(n.toFixed(1));
 
+  // Screen-reader name of the lit candle with index i.
+  const candleLabel = (i) => T('candle_aria', 'Kerze {nr} von {n} auspusten', { nr: i + 1, n: CANDLES });
+
   function rand(min, max) {
     return min + Math.random() * (max - min);
   }
@@ -77,7 +87,9 @@
   function buildCake() {
     const { svg, candles: drawn, top: TOP } = CAKE.draw({ style: CAKE_STYLE, palette: PALETTE, candles: CANDLES, colors: OWN_COLORS, hide: HIDE, custom: CUSTOM });
     svg.setAttribute('role', 'group');
-    svg.setAttribute('aria-label', `Geburtstagstorte mit ${CANDLES} Kerze${CANDLES === 1 ? '' : 'n'}`);
+    svg.setAttribute('aria-label', CANDLES === 1
+      ? T('cake_aria_one', 'Geburtstagstorte mit 1 Kerze', { n: CANDLES })
+      : T('cake_aria_many', 'Geburtstagstorte mit {n} Kerzen', { n: CANDLES }));
     const layout = drawn;
 
     // Invisible tap targets: one column per candle (x positions are unique).
@@ -94,7 +106,7 @@
         class: 'hit',
         role: 'button',
         tabindex: '0',
-        'aria-label': `Kerze ${i + 1} von ${CANDLES} auspusten`
+        'aria-label': candleLabel(i)
       }, gHits);
       const left = i === 0 ? edge : 0;
       const right = i === CANDLES - 1 ? edge : 0;
@@ -158,11 +170,13 @@
 
   function updateStatus() {
     if (litCount === 0) {
-      statusEl.textContent = 'Alle Kerzen sind aus';
+      statusEl.textContent = T('status_done', 'Alle Kerzen sind aus');
     } else if (litCount === candles.length) {
-      statusEl.textContent = 'Tippe auf jede Flamme';
+      statusEl.textContent = T('status_start', 'Tippe auf jede Flamme');
     } else {
-      statusEl.textContent = litCount === 1 ? 'Noch 1 Kerze' : `Noch ${litCount} Kerzen`;
+      statusEl.textContent = litCount === 1
+        ? T('status_left_one', 'Noch 1 Kerze', { n: litCount })
+        : T('status_left_many', 'Noch {n} Kerzen', { n: litCount });
     }
   }
 
@@ -203,7 +217,7 @@
     c.g.classList.add('out');
     c.hit.setAttribute('aria-disabled', 'true');
     c.hit.setAttribute('tabindex', '-1');
-    c.hit.setAttribute('aria-label', `Kerze ${candles.indexOf(c) + 1} ist aus`);
+    c.hit.setAttribute('aria-label', T('candle_out_aria', 'Kerze {nr} ist aus', { nr: candles.indexOf(c) + 1, n: CANDLES }));
     smoke(c);
     vibrate();
     updateStatus();
@@ -233,11 +247,11 @@
 
   function greeting() {
     const h = new Date().getHours();
-    const g = h >= 5 && h < 11 ? 'Guten Morgen'
-      : h < 17 && h >= 11 ? 'Schönen Tag'
-        : h < 22 && h >= 17 ? 'Schönen Abend'
-          : 'Gute Nacht';
-    greetingEl.textContent = `${g} · für dich`;
+    const g = h >= 5 && h < 11 ? T('greeting_morning', 'Guten Morgen')
+      : h < 17 && h >= 11 ? T('greeting_day', 'Schönen Tag')
+        : h < 22 && h >= 17 ? T('greeting_evening', 'Schönen Abend')
+          : T('greeting_night', 'Gute Nacht');
+    greetingEl.textContent = `${g} ${T('greeting_suffix', '· für dich')}`;
   }
 
   // ---------------------------------------------------------------- P.S.
@@ -459,7 +473,7 @@
       c.g.classList.remove('out');
       c.hit.removeAttribute('aria-disabled');
       c.hit.setAttribute('tabindex', '0');
-      c.hit.setAttribute('aria-label', `Kerze ${i + 1} von ${CANDLES} auspusten`);
+      c.hit.setAttribute('aria-label', candleLabel(i));
       randomizeFlicker(c);
     });
     litCount = candles.length;

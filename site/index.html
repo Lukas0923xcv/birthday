@@ -1,27 +1,27 @@
 <!doctype html>
-<html lang="de" data-cake="__CAKE_STYLE__" data-palette="__PALETTE__" data-scope="__PALETTE_SCOPE__" data-hide="__HIDE_DECOR__" data-colors="__CUSTOM_COLORS__">
+<html lang="__LANG__" data-cake="__CAKE_STYLE__" data-palette="__PALETTE__" data-scope="__PALETTE_SCOPE__" data-hide="__HIDE_DECOR__" data-colors="__CUSTOM_COLORS__">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Etwas Kleines für dich 🎂</title>
-  <meta name="description" content="Wünsch dir was.">
+  <title>__T_PAGE_TITLE__</title>
+  <meta name="description" content="__T_PAGE_DESCRIPTION__">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#d3dece">
   <meta name="color-scheme" content="only light">
 
   <meta property="og:type" content="website">
-  <meta property="og:locale" content="de_DE">
-  <meta property="og:title" content="Etwas Kleines für dich 🎂">
-  <meta property="og:description" content="Wünsch dir was.">
+  <meta property="og:locale" content="__T_OG_LOCALE__">
+  <meta property="og:title" content="__T_PAGE_TITLE__">
+  <meta property="og:description" content="__T_PAGE_DESCRIPTION__">
   <meta property="og:url" content="https://__DOMAIN__/__SECRET__/">
   <meta property="og:image" content="https://__DOMAIN__/__SECRET__/og.png?v=__VERSION__">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Eine Geburtstagstorte mit Kerzen auf salbeigrünem Hintergrund">
+  <meta property="og:image:alt" content="__T_OG_IMAGE_ALT__">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Etwas Kleines für dich 🎂">
-  <meta name="twitter:description" content="Wünsch dir was.">
+  <meta name="twitter:title" content="__T_PAGE_TITLE__">
+  <meta name="twitter:description" content="__T_PAGE_DESCRIPTION__">
   <meta name="twitter:image" content="https://__DOMAIN__/__SECRET__/og.png?v=__VERSION__">
 
   <link rel="icon" href="favicon.svg?v=__VERSION__" type="image/svg+xml">
@@ -29,6 +29,7 @@
   <link rel="preload" href="fonts/cormorant-garamond-latin-500-italic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/nunito-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=__VERSION__">
+  <script src="texts.js?v=__VERSION__"></script>
   <!-- Not deferred: they apply the colour palette before the first paint. -->
   <script src="options.js?v=__VERSION__"></script>
   <script src="custom.js?v=__VERSION__"></script>
@@ -38,12 +39,12 @@
 <body data-candles="__CANDLES__">
 
   <main class="stage">
-    <p class="kicker" id="greeting">Für dich</p>
-    <h1 class="title">Wünsch dir etwas.</h1>
+    <p class="kicker" id="greeting">__T_GREETING__</p>
+    <h1 class="title">__T_TITLE__</h1>
     <div class="cake" id="cake"></div>
-    <p class="status" id="status" aria-live="polite">Tippe auf jede Flamme</p>
+    <p class="status" id="status" aria-live="polite">__T_STATUS_START__</p>
     <noscript>
-      <p class="noscript">Alles Gute, __HER_NAME__! 🎉<br>__MESSAGE__<br>– __YOUR_NAME__</p>
+      <p class="noscript">__T_NOSCRIPT__<br>__MESSAGE__<br>– __YOUR_NAME__</p>
     </noscript>
   </main>
 
@@ -51,7 +52,7 @@
 
   <!-- After the last candle: an envelope arrives … -->
   <section class="envelope-screen" id="envelope-screen" hidden>
-    <button type="button" class="envelope" id="envelope" aria-label="Umschlag für __HER_NAME__ öffnen">
+    <button type="button" class="envelope" id="envelope" aria-label="__T_ENVELOPE_ARIA__">
       <span class="env-body" aria-hidden="true"></span>
       <span class="env-letter" aria-hidden="true"></span>
       <span class="env-pocket" aria-hidden="true"></span>
@@ -59,29 +60,29 @@
       <span class="env-seal" aria-hidden="true">
         <svg viewBox="0 0 24 24" focusable="false"><g fill="#f3d9a0"><ellipse cx="12" cy="6.6" rx="3" ry="3.6"/><ellipse cx="12" cy="6.6" rx="3" ry="3.6" transform="rotate(72 12 12)"/><ellipse cx="12" cy="6.6" rx="3" ry="3.6" transform="rotate(144 12 12)"/><ellipse cx="12" cy="6.6" rx="3" ry="3.6" transform="rotate(216 12 12)"/><ellipse cx="12" cy="6.6" rx="3" ry="3.6" transform="rotate(288 12 12)"/></g><circle cx="12" cy="12" r="2.2" fill="#8c4a58"/></svg>
       </span>
-      <span class="env-to">Für __HER_NAME__</span>
+      <span class="env-to">__T_ENVELOPE_TO__</span>
     </button>
-    <p class="kicker env-hint">Tippe, um ihn zu öffnen</p>
+    <p class="kicker env-hint">__T_ENVELOPE_HINT__</p>
   </section>
 
   <!-- … and inside is the letter. -->
   <section class="letter" id="letter" role="dialog" aria-labelledby="letter-title" hidden>
     <article class="letter-paper" id="letter-paper" tabindex="-1">
       <img class="letter-flower" src="flower.svg?v=__VERSION__" alt="" width="120" height="150">
-      <p class="kicker">Zum Geburtstag</p>
-      <h2 class="letter-title" id="letter-title">Alles Gute, <span class="nowrap">__HER_NAME__!&nbsp;🎉</span></h2>
+      <p class="kicker">__T_LETTER_KICKER__</p>
+      <h2 class="letter-title" id="letter-title">__T_LETTER_TITLE__ <span class="nowrap">__HER_NAME____T_LETTER_TITLE_END__</span></h2>
       <div class="rule" aria-hidden="true"></div>
       <p class="letter-message">__MESSAGE__</p>
       __PHOTO__
       <div class="letter-body">__LETTER__</div>
       <p class="letter-signature">__SIGNATURE__</p>
       <div class="ps"__PS_HIDDEN__>
-        <button type="button" class="ps-tab" id="ps-tab" aria-expanded="false" aria-controls="ps-note">P.S.</button>
-        <div class="ps-note" id="ps-note" hidden><p><span class="ps-label">P.S.</span> __PS__</p></div>
+        <button type="button" class="ps-tab" id="ps-tab" aria-expanded="false" aria-controls="ps-note">__T_PS_TAB__</button>
+        <div class="ps-note" id="ps-note" hidden><p><span class="ps-label">__T_PS_LABEL__</span> __PS__</p></div>
       </div>
       <div class="letter-actions">
-        <button type="button" class="wish-open" id="wish-open">Eine Kerze für deinen Wunsch</button>
-        <button type="button" class="again" id="again">Nochmal anzünden</button>
+        <button type="button" class="wish-open" id="wish-open">__T_WISH_OPEN__</button>
+        <button type="button" class="again" id="again">__T_AGAIN__</button>
       </div>
     </article>
   </section>
@@ -89,11 +90,11 @@
   <!-- One last candle for her own wish. Nothing is sent anywhere. -->
   <section class="wish" id="wish" role="dialog" aria-labelledby="wish-title" hidden>
     <div class="wish-inner">
-      <p class="kicker">Ein Wunsch</p>
-      <h2 class="wish-title" id="wish-title">Was wünschst du dir?</h2>
-      <label class="wish-label" for="wish-input">Schreib ihn auf – er bleibt hier, niemand liest ihn.</label>
-      <input class="wish-input" id="wish-input" type="text" maxlength="120" autocomplete="off" autocapitalize="sentences" spellcheck="false" placeholder="Ich wünsche mir …">
-      <button type="button" class="wish-candle" id="wish-candle" aria-label="Kerze auspusten">
+      <p class="kicker">__T_WISH_KICKER__</p>
+      <h2 class="wish-title" id="wish-title">__T_WISH_TITLE__</h2>
+      <label class="wish-label" for="wish-input">__T_WISH_LABEL__</label>
+      <input class="wish-input" id="wish-input" type="text" maxlength="120" autocomplete="off" autocapitalize="sentences" spellcheck="false" placeholder="__T_WISH_PLACEHOLDER__">
+      <button type="button" class="wish-candle" id="wish-candle" aria-label="__T_WISH_CANDLE_ARIA__">
         <svg viewBox="0 0 60 150" aria-hidden="true" focusable="false">
           <circle class="glow" cx="30" cy="30" r="22" fill="url(#wishGlow)"/>
           <defs>
@@ -110,10 +111,10 @@
           </g></g>
         </svg>
       </button>
-      <p class="wish-hint" id="wish-hint">Dann puste die Kerze aus.</p>
+      <p class="wish-hint" id="wish-hint">__T_WISH_HINT__</p>
       <p class="wish-echo" id="wish-echo" aria-hidden="true"></p>
-      <p class="wish-done" id="wish-done" aria-live="polite" hidden>Möge er in Erfüllung gehen.</p>
-      <button type="button" class="again wish-back" id="wish-back">Zurück zum Brief</button>
+      <p class="wish-done" id="wish-done" aria-live="polite" hidden>__T_WISH_DONE__</p>
+      <button type="button" class="again wish-back" id="wish-back">__T_WISH_BACK__</button>
     </div>
   </section>
 </body>

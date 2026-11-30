@@ -25,4 +25,4 @@ log "Removing firewall rule"
 remove_firewall_rule
 
 log "Done. Remember to disable or delete the proxy host in Nginx Proxy Manager."
-log "Kept: config, uploads, designs and admin password in $STATE_DIR (delete with: rm -rf $STATE_DIR; userdel $SERVICE_USER)"
+log "Kept: config, uploads, designs, history and admin password in $STATE_DIR (delete with: rm -rf $STATE_DIR; userdel $SERVICE_USER; rm -f $REPO_DIR/site.env $REPO_DIR/letter.txt)"

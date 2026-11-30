@@ -50,7 +50,7 @@ mein-design.zip
 | Ignoriert | versteckte Dateien (`.irgendwas`), `__MACOSX/`, `.DS_Store`, `Thumbs.db` |
 | Abgelehnt | Symlinks, verschlüsselte Zips, Pfade mit `..` |
 
-`*.md`-Dateien und `design.json` werden nicht mitveröffentlicht.
+`*.md`-Dateien, `design.json` und `texts.json` werden nicht mitveröffentlicht.
 
 ### Reservierte Dateinamen
 
@@ -60,8 +60,11 @@ Diese Dateien erzeugt der Build selbst. Liegen sie im Design, gilt:
 |---|---|
 | `og.png` | aus `og.svg` gerendert. Liegt eine eigene `og.png` im Zip, wird die genommen |
 | `apple-touch-icon.png` | aus `favicon.svg` gerendert (180×180, Hintergrund `icon_background`). Eigene PNG hat Vorrang |
-| `photo.jpg` | das Foto aus der Admin-Konsole. **Nicht** im Design verwenden, wird überschrieben |
+| `photo.jpg`, `photos/` | die Fotos aus der Admin-Konsole. **Nicht** im Design verwenden, wird überschrieben |
 | `signature.png/.jpg/.webp` | die Unterschrift aus der Admin-Konsole. **Nicht** im Design verwenden |
+| `music.mp3/.m4a/.ogg` | die Musik aus der Admin-Konsole |
+| `extras.js`, `extras.css`, `extras-config.js` | Countdown, Musik-Knopf, Diashow und Besuche (siehe 3., „Extras“) |
+| `texts.js`, `options.js`, `custom.js` | aus `texts.json` / `options.json` / dem Torten-Editor erzeugt |
 
 ---
 
@@ -69,8 +72,8 @@ Diese Dateien erzeugt der Build selbst. Liegen sie im Design, gilt:
 
 ```json
 {
-  "id": "sternenhimmel",
-  "name": "Sternenhimmel",
+  "id": "mein-design",
+  "name": "Mein Design",
   "description": "Dunkelblau mit Sternschnuppen statt Kerzen.",
   "author": "Lukas",
   "icon_background": "#102040"
@@ -79,7 +82,7 @@ Diese Dateien erzeugt der Build selbst. Liegen sie im Design, gilt:
 
 | Feld | Bedeutung |
 |---|---|
-| `id` | Kennung, nur `a–z 0–9 -`, max. 40 Zeichen. Fehlt sie, wird sie aus dem Zip-Namen gebildet (`Mein Design.zip` → `mein-design`). `default` ist reserviert. **Gleiche Id = Update:** das alte Design wird ersetzt (ist es aktiv, wird sofort neu veröffentlicht). |
+| `id` | Kennung, nur `a–z 0–9 -`, max. 40 Zeichen. Fehlt sie, wird sie aus dem Zip-Namen gebildet (`Mein Design.zip` → `mein-design`). Reserviert sind die Ids der eingebauten Designs: `default`, `sternenhimmel`, `luftballons` (und jedes weitere Design im Ordner `designs/` des Repos). Ein Zip mit so einer Id wird abgelehnt; ein früher hochgeladenes Design, dessen Id inzwischen ein eingebautes Design trägt, wird beim Update automatisch in `<id>-eigen` umbenannt (die Admin-Konsole sagt Bescheid). **Gleiche Id = Update:** das alte Design wird ersetzt (ist es aktiv, wird sofort neu veröffentlicht). |
 | `name` | Anzeigename in der Admin-Konsole (max. 60 Zeichen) |
 | `description` | kurze Beschreibung (max. 300 Zeichen) |
 | `author` | optional |
@@ -108,7 +111,7 @@ Alle Werte sind HTML-escaped, du musst nichts selbst escapen.
 | `__PS__` | P.S.-Text, Umbrüche als `<br>` (kann leer sein) | nur als Inhalt |
 | `__PS_HIDDEN__` | ` hidden` wenn kein P.S. gesetzt ist, sonst leer | direkt hinter einem Tag-Namen: `<div class="ps"__PS_HIDDEN__>` |
 | `__SIGNATURE__` | `<img class="signature-img" src="signature.….png?v=…" alt="– Name">` wenn eine Unterschrift hochgeladen ist, sonst `– Dein Name` | nur als Inhalt |
-| `__PHOTO__` | `<figure class="photo"><img src="photo.jpg?v=…" width="…" height="…" alt="Foto"><figcaption>…</figcaption></figure>` oder leer | nur als Inhalt |
+| `__PHOTO__` | ein Foto: `<figure class="photo"><img src="photos/….jpg?v=…" width="…" height="…" alt="Foto"><figcaption>…</figcaption></figure>`; mehrere: eine Diashow `<div class="bday-photos"><div class="bday-track"><div class="bday-slide"><figure class="photo">…</figure></div>…</div></div>`; sonst leer | nur als Inhalt. Style `.photo` wie ein einzelnes Foto, die Diashow selbst gestaltet `extras.css` |
 | `__DOMAIN__` | die Domain, z. B. `geburtstag.example.ch` | für absolute Links, v. a. `og:image` |
 | `__SECRET__` | der geheime Pfad | für absolute Links: `https://__DOMAIN__/__SECRET__/` |
 | `__VERSION__` | Build-Version, z. B. `20261129120000-1a2b3c4d` | Cache-Busting: `style.css?v=__VERSION__` |
@@ -124,6 +127,60 @@ Text, Pinselstriche), sonst `window.BDAY_CUSTOM = null;`. `site/cake.js` zeigt, 
 
 Die letzten fünf kommen aus dem Bereich *Torte & Farben* der Admin-Konsole. Eigene Designs
 dürfen sie ignorieren oder für eigene Varianten nutzen.
+
+### Extras: Countdown, Musik, Diashow, Besuche
+
+Diese Funktionen schaltet man in der Admin-Konsole ein; der Build fügt sie dann in **jedes**
+Design ein, du musst dafür nichts tun:
+
+- vor `</head>`: `<link rel="stylesheet" href="extras.css?v=…">` und `<script src="extras-config.js?v=…"></script>`
+- vor `</body>`: `<script src="extras.js?v=…" defer></script>`
+
+Dein `index.html` braucht also ein `</head>` und ein `</body>`. Ist nichts davon eingeschaltet,
+bleibt die Seite unverändert. Die Besuche-Funktion meldet „Brief geöffnet“ / „Wunsch-Kerze
+angezündet“, wenn im Design Elemente mit `id="letter"` bzw. `id="wish"` ihr `hidden`-Attribut
+verlieren (wie im Standard-Design); sonst nur „Seite geöffnet“. Der Countdown blendet bis zum
+Zeitpunkt alles im `<body>` aus und legt eine eigene Karte darüber.
+
+### Seitentexte: texts.json (optional)
+
+Mit einer `texts.json` im Design lässt sich jeder Text der Seite in der Admin-Konsole ändern
+(*Texte → Seitentexte*) und die Sprache umstellen. Die eingebauten Designs zeigen, wie das aussieht.
+
+```json
+{
+  "languages": ["de", "en"],
+  "texts": [
+    {"id": "title", "group": "Torte", "label": "Überschrift", "multiline": true,
+     "de": "Wünsch dir etwas.", "en": "Make a wish."},
+    {"id": "hint", "group": "Torte", "label": "Hinweis unter der Torte", "hint": "kurz halten",
+     "de": "Tippe die Kerzen an, {name}", "en": "Tap the candles, {name}"}
+  ]
+}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `languages` | Sprachen, die das Design kann; die erste ist die Rückfalloption |
+| `id` | `a–z 0–9 _`, max. 40 Zeichen |
+| `de`, `en`, … | Standardtext pro Sprache |
+| `label`, `group`, `hint` | Beschriftung, Gruppe und Hilfetext in der Admin-Konsole |
+| `multiline` | `true`: mehrzeiliges Feld, Zeilenumbrüche werden zu `<br>` |
+
+So kommen die Texte in die Seite:
+
+- `__T_<ID>__` in `index.html` (Id in Grossbuchstaben, z. B. `__T_TITLE__`) wird zum Text,
+  HTML-escaped. Geht auch in Attributen (`aria-label="__T_HINT__"`), dort aber ohne `multiline`.
+- `__LANG__` wird zum Sprachcode, für `<html lang="__LANG__">`.
+- `texts.js` setzt `window.BDAY_TEXTS = {"title": "…", …}` für dein JavaScript. Lade es vor
+  deinem Skript: `<script src="texts.js?v=__VERSION__"></script>`.
+- `{name}` und `{from}` in einem Text werden zu ihrem und deinem Namen.
+- Hat das Design einen Text `photo_alt`, wird er der Alternativtext der Fotos.
+
+Geänderte Texte speichert die Konsole in `/var/lib/birthday/texts/<design-id>.json`; leere Felder
+heissen Standardtext. `texts.json` selbst wird nicht veröffentlicht. Eine Id, die in
+`index.html` vorkommt, aber in `texts.json` fehlt, lässt den Build abbrechen (Tippfehler-Schutz).
+Text in Bildern (z. B. `og.svg`) wird nicht übersetzt.
 
 ### Optionen: options.json
 
@@ -238,8 +295,10 @@ fertig.
 
 ## 6. Lokal testen (optional)
 
-Ohne Server, auf dem eigenen Rechner (braucht `bash`, `perl`, `rsvg-convert`;
-ImageMagick nur mit Foto):
+Ohne Server, auf dem eigenen Rechner. Braucht Linux oder WSL mit `bash` ≥ 4 und den
+GNU-Werkzeugen (`find`, `tar`, `sha256sum`, `stat`), dazu `perl`, `python3` und
+`rsvg-convert`; ImageMagick nur mit Foto. Auf macOS vorher `brew install bash coreutils
+findutils gnu-tar librsvg` und die GNU-Varianten in den `PATH` nehmen.
 
 ```bash
 git clone https://github.com/lukas0923xcv/birthday.git && cd birthday

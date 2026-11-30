@@ -1,0 +1,36 @@
+{
+  "languages": ["de", "en"],
+  "texts": [
+    {"id": "page_title", "group": "Seite & Link-Vorschau", "label": "Titel (Browser-Tab und Link-Vorschau)", "de": "Ein Stern für dich ✨", "en": "A star for you ✨"},
+    {"id": "page_description", "group": "Seite & Link-Vorschau", "label": "Beschreibung in der Link-Vorschau", "de": "Wünsch dir was.", "en": "Make a wish."},
+    {"id": "og_image_alt", "group": "Seite & Link-Vorschau", "label": "Beschreibung des Vorschaubilds", "de": "Ein Sternenhimmel mit einer Mondsichel", "en": "A starry sky with a crescent moon", "hint": "Für Screenreader in Link-Vorschauen"},
+    {"id": "og_locale", "group": "Seite & Link-Vorschau", "label": "Sprachcode der Link-Vorschau", "de": "de_DE", "en": "en_GB", "hint": "Technisch (og:locale), z. B. de_DE, de_CH oder en_GB"},
+
+    {"id": "greeting", "group": "Begrüssung", "label": "Zeile über dem Titel (ohne JavaScript)", "de": "Für dich", "en": "For you"},
+    {"id": "greeting_morning", "group": "Begrüssung", "label": "Gruss am Morgen (5–11 Uhr)", "de": "Guten Morgen", "en": "Good morning"},
+    {"id": "greeting_day", "group": "Begrüssung", "label": "Gruss am Tag (11–18 Uhr)", "de": "Schönen Tag", "en": "Good afternoon"},
+    {"id": "greeting_evening", "group": "Begrüssung", "label": "Gruss am Abend (18–22 Uhr)", "de": "Schönen Abend", "en": "Good evening"},
+    {"id": "greeting_night", "group": "Begrüssung", "label": "Gruss in der Nacht (22–5 Uhr)", "de": "Gute Nacht", "en": "Hello, night owl"},
+    {"id": "greeting_suffix", "group": "Begrüssung", "label": "Zusatz hinter dem Gruss", "de": "· für dich", "en": "· just for you", "hint": "Folgt nach einem Leerzeichen auf den Gruss: „Guten Morgen · für dich“"},
+
+    {"id": "title", "group": "Sterne", "label": "Überschrift über den Sternen", "de": "Heute leuchtet der Himmel für dich.", "en": "Today the whole sky shines for you.", "multiline": true},
+    {"id": "status_start", "group": "Sterne", "label": "Hinweis am Anfang (mehrere Sterne)", "de": "Tippe auf jeden Stern", "en": "Tap each star"},
+    {"id": "status_start_one", "group": "Sterne", "label": "Hinweis am Anfang (ein Stern)", "de": "Tippe auf den Stern", "en": "Tap the star"},
+    {"id": "status_left_many", "group": "Sterne", "label": "Hinweis: mehrere Sterne übrig", "de": "Noch {n} Sterne", "en": "{n} stars left", "hint": "{n} = Anzahl"},
+    {"id": "status_left_one", "group": "Sterne", "label": "Hinweis: ein Stern übrig", "de": "Noch ein Stern", "en": "Just one more star"},
+    {"id": "status_done", "group": "Sterne", "label": "Hinweis: alle Sterne angetippt", "de": "Alle Wünsche sind unterwegs ✨", "en": "All your wishes are on their way ✨"},
+    {"id": "stars_aria", "group": "Sterne", "label": "Screenreader: Sternbild", "de": "Wunschsterne", "en": "Wishing stars"},
+    {"id": "star_aria", "group": "Sterne", "label": "Screenreader: Stern", "de": "Stern {nr} von {n}", "en": "Star {nr} of {n}", "hint": "{nr} = Nummer des Sterns, {n} = Anzahl Sterne"},
+    {"id": "star_gone_aria", "group": "Sterne", "label": "Screenreader: Stern angetippt", "de": "Wunsch ist unterwegs", "en": "Wish on its way"},
+
+    {"id": "letter_kicker", "group": "Brief", "label": "Zeile über der Überschrift", "de": "Zum Geburtstag", "en": "It's your day"},
+    {"id": "letter_title", "group": "Brief", "label": "Überschrift vor ihrem Namen", "de": "Alles Gute,", "en": "Happy birthday,"},
+    {"id": "letter_title_end", "group": "Brief", "label": "Überschrift nach ihrem Namen", "de": "!\u00a0✨", "en": "!\u00a0✨", "hint": "Steht direkt hinter dem Namen und bricht nicht um"},
+    {"id": "photo_alt", "group": "Brief", "label": "Screenreader: Foto", "de": "Foto", "en": "Photo"},
+    {"id": "ps_tab", "group": "Brief", "label": "P.S.-Knopf", "de": "P.S.", "en": "P.S."},
+    {"id": "ps_label", "group": "Brief", "label": "P.S. vor dem Text", "de": "P.S.", "en": "P.S."},
+    {"id": "again", "group": "Brief", "label": "Knopf: nochmal von vorn", "de": "Nochmal von vorn", "en": "Start again"},
+
+    {"id": "noscript", "group": "Ohne JavaScript", "label": "Gruss über deiner Nachricht", "de": "Alles Gute, {name}! ✨", "en": "Happy birthday, {name}! ✨", "hint": "{name} = ihr Name. Nur zu sehen, wenn JavaScript ausgeschaltet ist."}
+  ]
+}

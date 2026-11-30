@@ -18,6 +18,48 @@ const check = (cond, msg) => {
   else { console.log(`  FAIL ${msg}`); failures.push(msg); }
 };
 
+// Page texts: the expectations follow the page's language. They come from
+// window.BDAY_TEXTS (texts.js, built from site/texts.json); without texts.js the
+// page uses its German defaults, and so do the checks. {name} stands for her name.
+const GERMAN_TEXTS = {
+  greeting_morning: 'Guten Morgen',
+  greeting_day: 'Schönen Tag',
+  greeting_evening: 'Schönen Abend',
+  greeting_night: 'Gute Nacht',
+  greeting_suffix: '· für dich',
+  status_start: 'Tippe auf jede Flamme',
+  status_left_one: 'Noch 1 Kerze',
+  status_left_many: 'Noch {n} Kerzen',
+  status_done: 'Alle Kerzen sind aus',
+  candle_aria: 'Kerze {nr} von {n} auspusten',
+  candle_out_aria: 'Kerze {nr} ist aus',
+  envelope_to: 'Für {name}',
+  letter_title: 'Alles Gute,',
+  letter_title_end: '!\u00a0🎉',
+  wish_done: 'Möge er in Erfüllung gehen.',
+  wish_back: 'Zurück zum Brief',
+  again: 'Nochmal anzünden'
+};
+let TX = GERMAN_TEXTS;
+const fmt = (s, vars) => s.replace(/\{(\w+)\}/g, (m, k) => (vars && Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Exact match; a {name} left in the text (German fallback) matches any name.
+const textRe = (s) => new RegExp(`^${s.split('{name}').map(reEsc).join('.+')}$`);
+
+let textsLoaded = false;
+async function loadTexts(page) {
+  if (textsLoaded) return;
+  textsLoaded = true;
+  const found = await page.evaluate(() => {
+    const t = window.BDAY_TEXTS;
+    return t && typeof t === 'object' ? t : null;
+  });
+  TX = { ...GERMAN_TEXTS, ...(found || {}) };
+  const lang = await page.evaluate(() => document.documentElement.lang);
+  console.log(`       texts: ${found ? `texts.js (${Object.keys(found).length} texts)` : 'none (German defaults)'}, <html lang="${lang}">`);
+  check(/^[a-z]{2}$/.test(lang), `html lang is a language code ("${lang}")`);
+}
+
 async function openPage(browser, opts = {}) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -49,6 +91,7 @@ async function openPage(browser, opts = {}) {
   check(resp && resp.status() === 200, `GET ${TARGET} -> 200`);
   check(!!(resp && resp.headers()['content-security-policy']), 'CSP header present');
   await page.waitForSelector('#cake svg .hit');
+  await loadTexts(page);
   check(await page.locator('#envelope-screen').isHidden(), 'starts with the cake (no envelope yet)');
   const u = new URL(TARGET);
   if (u.pathname !== '/' && !opts.skipRootCheck) {
@@ -75,7 +118,7 @@ async function envelopeToLetter(page, label, { keyboard = false, maxSecs = 2.5 }
   const secs = (Date.now() - t0) / 1000;
   check(secs < maxSecs, `${label}: envelope arrived ${secs.toFixed(1)}s after the last flame`);
   const to = (await page.textContent('.env-to')).trim();
-  check(/^Für .+/.test(to), `${label}: envelope says "${to}"`);
+  check(textRe(TX.envelope_to).test(to), `${label}: envelope says "${to}"`);
   if (keyboard) {
     await page.waitForTimeout(100);
     check(await page.evaluate(() => document.activeElement.id === 'envelope'), `${label}: envelope focused`);
@@ -87,7 +130,8 @@ async function envelopeToLetter(page, label, { keyboard = false, maxSecs = 2.5 }
   await page.waitForSelector('#letter.open', { timeout: 4000 });
   await page.waitForSelector('#envelope-screen', { state: 'hidden', timeout: 3000 });
   const title = (await page.textContent('#letter-title')).trim();
-  check(/Alles Gute, .+!\s🎉/.test(title), `${label}: letter unfolds, title "${title}"`);
+  const titleRe = new RegExp(`^${reEsc(TX.letter_title)} .+${reEsc(TX.letter_title_end)}$`);
+  check(titleRe.test(title), `${label}: letter unfolds, title "${title}"`);
 }
 
 async function finalChecks(page, problems, label) {
@@ -114,7 +158,10 @@ async function finalChecks(page, problems, label) {
     });
     check(fonts === 5, `all 5 self-hosted fonts load (${fonts})`);
     const greet = (await page.textContent('#greeting')).trim();
-    check(/^(Guten Morgen|Schönen Tag|Schönen Abend|Gute Nacht) · für dich$/.test(greet), `greeting "${greet}"`);
+    const hellos = [TX.greeting_morning, TX.greeting_day, TX.greeting_evening, TX.greeting_night].map(reEsc).join('|');
+    check(new RegExp(`^(${hellos}) ${reEsc(TX.greeting_suffix)}$`).test(greet), `greeting "${greet}"`);
+    const status0 = (await page.textContent('#status')).trim();
+    check(status0 === TX.status_start, `status "${status0}"`);
 
     const hitBox = await page.locator('.hit').first().boundingBox();
     console.log(`       tap target ~${Math.round(hitBox.width)}x${Math.round(hitBox.height)} css px`);
@@ -124,6 +171,8 @@ async function finalChecks(page, problems, label) {
     for (let round = 1; round <= 2; round++) {
       const n = await blowAllByTap(page);
       check((await page.locator('.candle.out').count()) === n, `round ${round}: all ${n} candles out`);
+      const status = (await page.textContent('#status')).trim();
+      check(status === TX.status_done, `round ${round}: status "${status}"`);
       await envelopeToLetter(page, `round ${round}`);
       if (round === 1) {
         await page.waitForTimeout(1200);
@@ -134,8 +183,11 @@ async function finalChecks(page, problems, label) {
         } else {
           check(await page.locator('.letter-flower').evaluate((i) => i.complete && i.naturalWidth > 0), 'pressed flower shown');
         }
-        if (await page.locator('.photo img').count()) {
-          check(await page.locator('.photo img').evaluate((i) => i.complete && i.naturalWidth > 0), 'photo loads');
+        const photos = await page.locator('.photo img').count();
+        if (photos) {
+          // with a slideshow the later photos load lazily: check the first one
+          check(await page.locator('.photo img').first().evaluate((i) => i.complete && i.naturalWidth > 0),
+            photos > 1 ? `photo loads (slideshow of ${photos})` : 'photo loads');
         } else {
           console.log('       (no photo)');
         }
@@ -169,15 +221,16 @@ async function finalChecks(page, problems, label) {
         await page.waitForTimeout(700);
         await page.screenshot({ path: path.join(OUT, 'wish-rise.png') });
         await page.waitForSelector('#wish-done', { state: 'visible', timeout: 3000 });
-        check(true, 'wish: "Möge er in Erfüllung gehen."');
-        check(await page.evaluate(() => document.activeElement.id !== 'wish-back'), 'no focus frame on "Zurück zum Brief" after typing a wish');
+        const done = (await page.textContent('#wish-done')).trim();
+        check(done === TX.wish_done, `wish: "${done}"`);
+        check(await page.evaluate(() => document.activeElement.id !== 'wish-back'), `no focus frame on "${TX.wish_back}" after typing a wish`);
         await page.locator('#wish-back').tap();
         check(await page.locator('#wish').isHidden() && await page.locator('#letter').isVisible(), 'back to the letter');
       }
       await page.waitForSelector('#confetti', { state: 'hidden', timeout: 5000 });
       await page.locator('#again').tap();
       await page.waitForTimeout(150);
-      check((await page.locator('.candle.out').count()) === 0, `round ${round}: "Nochmal anzünden" relit all candles`);
+      check((await page.locator('.candle.out').count()) === 0, `round ${round}: "${TX.again}" relit all candles`);
       check(await page.locator('#letter').isHidden(), `round ${round}: letter closed`);
       check((await page.locator('.hit[tabindex="0"]').count()) === n, `round ${round}: all tap targets active again`);
     }
@@ -205,14 +258,24 @@ async function finalChecks(page, problems, label) {
     for (let i = 0; i < n; i++) {
       await page.keyboard.press(i % 2 ? 'Space' : 'Enter');
       await page.waitForTimeout(60);
+      if (i === 0 && n > 1) {
+        const left = n - 1;
+        const want = left === 1 ? fmt(TX.status_left_one, { n: left }) : fmt(TX.status_left_many, { n: left });
+        const status = (await page.textContent('#status')).trim();
+        check(status === want, `status after the first candle "${status}"`);
+        const labels = await page.locator('.hit').evaluateAll((hs) => hs.slice(0, 2).map((h) => h.getAttribute('aria-label')));
+        check(labels[0] === fmt(TX.candle_out_aria, { nr: 1, n }) && labels[1] === fmt(TX.candle_aria, { nr: 2, n }),
+          `candle labels ${JSON.stringify(labels)}`);
+      }
     }
     check((await page.locator('.candle.out').count()) === n, 'all candles out via keyboard');
     await envelopeToLetter(page, 'keyboard', { keyboard: true });
     await page.waitForTimeout(200);
-    for (let k = 0; k < 6 && !(await page.evaluate(() => document.activeElement.id === 'again')); k++) {
+    // a photo slideshow adds a few stops (track, arrows, dots)
+    for (let k = 0; k < 20 && !(await page.evaluate(() => document.activeElement.id === 'again')); k++) {
       await page.keyboard.press('Tab');
     }
-    check(await page.evaluate(() => document.activeElement.id === 'again'), 'Tab reaches "Nochmal anzünden"');
+    check(await page.evaluate(() => document.activeElement.id === 'again'), `Tab reaches "${TX.again}"`);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(100);
     check((await page.locator('.candle.out').count()) === 0, 'replay via keyboard');

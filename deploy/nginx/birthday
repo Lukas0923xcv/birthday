@@ -21,7 +21,7 @@ server {
     }
 
     # Rate / connection limits (zones defined in conf.d/birthday-http.conf).
-    limit_req zone=birthday_req burst=20 nodelay;
+    limit_req zone=birthday_req burst=60 nodelay;
     limit_req_status 429;
     limit_conn birthday_conn 20;
     limit_conn_status 429;
@@ -62,7 +62,7 @@ server {
         return 301 /admin/;
     }
     location ^~ /admin/ {
-        limit_req zone=birthday_admin burst=30 nodelay;
+        limit_req zone=birthday_admin burst=80 nodelay;
         client_max_body_size 30m;
         client_body_timeout 120s;
         expires off;
@@ -78,7 +78,7 @@ server {
         proxy_intercept_errors off;
         proxy_hide_header Cache-Control;
 
-        add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" always;
+        add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" always;
         add_header Cache-Control "no-store" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "no-referrer" always;
@@ -116,6 +116,8 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
     }
     location @admin_login {
+        # Never cached: after logging in, the preview link must work again.
+        expires -1;
         return 303 /admin/;
     }
 
@@ -123,6 +125,24 @@ server {
     # and anything else unknown gives a plain 404.
     location = / {
         return 404;
+    }
+
+    # Visit notice of the page (admin console: Extras > Besuche). Only the
+    # console decides whether it counts (right secret, switched on); the
+    # answer is always an empty 204.
+    location ~ "^/([A-Za-z0-9_-]{16,64})/__seen\.gif$" {
+        limit_req zone=birthday_seen burst=10 nodelay;
+        access_log off;
+        expires -1;
+        proxy_pass http://127.0.0.1:8081/admin/_seen?s=$1&$args;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Connection "";
+        proxy_http_version 1.1;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 5s;
     }
 
     # index.html must always be revalidated so a new version (and its new
