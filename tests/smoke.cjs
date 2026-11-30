@@ -20,7 +20,7 @@ const check = (cond, msg) => {
 
 // Page texts: the expectations follow the page's language. They come from
 // window.BDAY_TEXTS (texts.js, built from site/texts.json); without texts.js the
-// page uses its German defaults, and so do the checks. {name} stands for her name.
+// page uses its German defaults, and so do the checks. {name} stands for the birthday person's name.
 const GERMAN_TEXTS = {
   greeting_morning: 'Guten Morgen',
   greeting_day: 'Schönen Tag',

@@ -313,7 +313,7 @@ def run(base, state, web, preview):
     check(rejected(upload(make_zip({"index.html": "x", "run.sh": "x"})), "Dateityp nicht erlaubt"), "disallowed file type rejected")
     check(rejected(upload(make_zip({"index.html": "x", "mein bild.png": "x"})), "unerlaubten Zeichen"), "space in file name rejected")
     check(rejected(upload(make_zip({"index.html": "x", "design.json": '{"id": "default"}'})), "eingebauten"), "id 'default' reserved")
-    check(rejected(upload(make_zip({"index.html": "x"}), "Sternenhimmel.zip"), "eingebauten"), "built-in id (from zip name) reserved")
+    check(rejected(upload(make_zip({"index.html": "x"}), "Default.zip"), "eingebauten"), "built-in id (from zip name) reserved")
     check(rejected(upload(make_zip({"index.html": "<p>__NOPE", "og.svg": "<svg"})), "Testbau"), "design that fails the test build rejected")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
@@ -365,28 +365,37 @@ def run(base, state, web, preview):
     st, _, _ = c.get("/admin/design/download/..%2F..%2Fetc.zip")
     check(st == 404, "download path traversal -> 404")
 
-    print("Built-in designs / preview:")
+    print("Built-in design / preview:")
     _, html = c.dashboard_all()
-    for name in ("Klassisch", "Sternenhimmel", "Luftballons"):
-        check(name in html, f"built-in design {name} listed")
-    check(html.count('action="/admin/design/delete"') == 0, "no delete button for built-in designs")
-    for did in ("sternenhimmel", "luftballons", "default"):
+    check("Klassisch" in html and html.count('class="design') >= 1, "built-in design Klassisch listed")
+    check(html.count('action="/admin/design/delete"') == 0, "no delete button for the built-in design")
+    # a second (uploaded) design with its own page texts, used below
+    zweites = make_zip({
+        "index.html": '<!doctype html><html lang="__LANG__"><head><title>__T_HELLO__ __HER_NAME__</title></head>'
+                      '<body id="zweites"><p>__T_HELLO__</p>__PHOTO__</body></html>',
+        "texts.json": json.dumps({"languages": ["de", "en"], "texts": [{"id": "hello", "label": "Gruss", "de": "Hallo", "en": "Hello"}]}),
+        "design.json": json.dumps({"id": "zweites", "name": "Zweites Design"})})
+    st, _, _ = c.post("/admin/design/upload", {"csrf": csrf}, {"file": ("zweites.zip", zweites)})
+    check(os.path.isfile(os.path.join(state, "designs", "zweites", "index.html")), "second design uploaded")
+    for did in ("zweites", "default"):
         st, h, _ = c.post("/admin/design/preview", {"csrf": csrf, "id": did})
         check(st == 303 and h.get("Location") == f"/admin/preview/{did}/", f"preview of {did} built, redirect to /admin/preview/{did}/")
         pidx = os.path.join(preview, did, "index.html")
         check(os.path.isfile(pidx) and "Lea &lt;3" in open(pidx, encoding="utf-8").read(), f"preview of {did} has the current texts")
         check(oct(os.stat(pidx).st_mode)[-3:] == "644" and oct(os.stat(os.path.join(preview, did)).st_mode)[-3:] == "755",
               f"preview of {did} readable by nginx")
-        check(os.path.isfile(os.path.join(preview, did, "og.png")), f"preview of {did} has og.png")
+        if did == "default":
+            check(os.path.isfile(os.path.join(preview, did, "og.png")), f"preview of {did} has og.png")
     live_before = sorted(os.listdir(web))
     check(env_value(state, "DESIGN") == "default", "preview does not change the active design")
     st, _, _ = c.post("/admin/design/preview", {"csrf": csrf, "id": "../../etc"})
     check(st == 404, "preview of an unknown/invalid id -> 404")
-    st, _, _ = c.post("/admin/design/delete", {"csrf": csrf, "id": "luftballons"})
-    check(os.path.isdir(os.path.join(REPO, "designs", "luftballons")), "built-in design cannot be deleted")
-    c.post("/admin/design/activate", {"csrf": csrf, "id": "luftballons"})
+    st, _, _ = c.post("/admin/design/delete", {"csrf": csrf, "id": "default"})
+    check(os.path.isfile(os.path.join(REPO, "site", "index.html")), "built-in design cannot be deleted")
+    c.post("/admin/design/activate", {"csrf": csrf, "id": "zweites"})
     idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
-    check(env_value(state, "DESIGN") == "luftballons" and 'id="balloons"' in idx, "built-in Luftballons activated and published")
+    check(env_value(state, "DESIGN") == "zweites" and 'id="zweites"' in idx and "<p>Hallo</p>" in idx,
+          "uploaded design activated and published with its texts")
     check(sorted(os.listdir(web)) == live_before, "web root still holds only the secret path")
     c.post("/admin/design/activate", {"csrf": csrf, "id": "default"})
 
@@ -427,7 +436,7 @@ def run(base, state, web, preview):
     check(open(os.path.join(state, "site.env")).read() == before and env_value(state, "PALETTE") == "lavendel",
           "preview does not save anything")
     check(not [f for f in os.listdir(preview) if f.startswith(".")], "no temporary files left in the preview root")
-    c.post("/admin/design/activate", {"csrf": csrf, "id": "luftballons"})
+    c.post("/admin/design/activate", {"csrf": csrf, "id": "zweites"})
     _, html = c.dashboard_all()
     check('name="activate_default"' in html, "with another design active, the cake form offers to switch to Klassisch")
     c.post("/admin/cake", {"csrf": csrf, "CAKE_STYLE": "naked", "PALETTE": "erdbeere", "PALETTE_SCOPE": "page", "activate_default": "1"})
@@ -691,8 +700,9 @@ def run(base, state, web, preview):
     check(env_value(state, "PAGE_LANG") == "en", "language saved")
     c.post("/admin/texts", {"csrf": csrf, "design": "default", "PAGE_LANG": "de", "action": "reset", "t_title": "x"})
     check(not os.path.exists(os.path.join(state, "texts", "default.json")), "reset removes all own texts")
-    _, html = c.dashboard("texte&design=sternenhimmel")
-    check('name="design" value="sternenhimmel"' in html and "nicht aktiv" in html, "texts of another design editable")
+    _, html = c.dashboard("texte&design=zweites")
+    check('name="design" value="zweites"' in html and 'name="t_hello"' in html and "nicht aktiv" in html,
+          "texts of another design editable")
     c.post("/admin/texts", {"csrf": csrf, "design": "nope", "action": "save"})
     _, html = c.dashboard()
     check(any(k == "error" for k, _ in c.flashes(html)), "unknown design rejected")
@@ -765,7 +775,7 @@ def run(base, state, web, preview):
     st, _, _ = Client(base).get("/admin/_ping")
     check(st == 401, "keep-alive ping without a session")
 
-    print("Design re-upload rollback / built-in ids:")
+    print("Design re-upload rollback / missing design:")
     v1 = make_zip({"index.html": "<!doctype html><title>v1 __HER_NAME__</title>",
                    "design.json": json.dumps({"id": "roll", "name": "Roll v1"})})
     c.post("/admin/design/upload", {"csrf": csrf, "activate": "1"}, {"file": ("roll.zip", v1)})
@@ -782,20 +792,16 @@ def run(base, state, web, preview):
           "failed publish after a re-upload keeps the old version")
     check(not [d for d in os.listdir(os.path.join(state, "designs")) if d.startswith(".")], "no leftovers in designs/")
     c.post("/admin/design/activate", {"csrf": csrf, "id": "default"})
-    os.makedirs(os.path.join(state, "designs", "sternenhimmel"))
-    open(os.path.join(state, "designs", "sternenhimmel", "index.html"), "w").write("<!doctype html><title>Mein Stern</title>")
     text = open(env_path, encoding="utf-8").read()
-    open(env_path, "w", encoding="utf-8").write(re.sub(r'(?m)^DESIGN=.*$', 'DESIGN="sternenhimmel"', text))
+    open(env_path, "w", encoding="utf-8").write(re.sub(r'(?m)^DESIGN=.*$', 'DESIGN="gibts-nicht-mehr"', text))
     r = subprocess.run([sys.executable, "-I", os.path.join(REPO, "admin", "server.py"), "--migrate"],
                        env=dict(os.environ, STATE_DIR=state, WEB_ROOT=web, PREVIEW_ROOT=preview), capture_output=True, text=True)
-    check(r.returncode == 0 and os.path.isdir(os.path.join(state, "designs", "sternenhimmel-eigen"))
-          and not os.path.exists(os.path.join(state, "designs", "sternenhimmel")), "upload with a built-in id renamed")
-    check(env_value(state, "DESIGN") == "sternenhimmel-eigen", "DESIGN follows the rename")
+    check(r.returncode == 0 and env_value(state, "DESIGN") == "default", "a missing active design falls back to Klassisch")
     _, html = c.dashboard()
-    check("heisst jetzt „sternenhimmel-eigen“" in html, "the console explains the rename")
+    check("„gibts-nicht-mehr“ gibt es nicht mehr" in html, "the console explains the fall-back")
     c.post("/admin/notice/dismiss", {"csrf": csrf, "i": "0"})
     _, html = c.dashboard()
-    check("heisst jetzt" not in html, "notice can be dismissed")
+    check("gibt es nicht mehr" not in html, "notice can be dismissed")
     c.post("/admin/design/activate", {"csrf": csrf, "id": "default"})
 
     print("Password change / throttling:")

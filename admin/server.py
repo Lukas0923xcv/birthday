@@ -56,7 +56,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC_DIR = os.path.join(REPO_DIR, "admin", "static")
 DEFAULT_DESIGN_DIR = os.path.join(REPO_DIR, "site")
-BUILTIN_DESIGNS_DIR = os.path.join(REPO_DIR, "designs")
 DESIGNS_GUIDE = os.path.join(REPO_DIR, "DESIGNS.md")
 
 STATE_DIR = os.environ.get("STATE_DIR", "/var/lib/birthday")
@@ -749,12 +748,8 @@ def save_cake_file(cid, cake):
 
 
 def builtin_ids():
-    """"default" (site/) plus the designs shipped in designs/<id>/."""
-    ids = ["default"]
-    if os.path.isdir(BUILTIN_DESIGNS_DIR):
-        ids += sorted(d for d in os.listdir(BUILTIN_DESIGNS_DIR) if DESIGN_ID_RE.match(d) and d != "default"
-                      and os.path.isfile(os.path.join(BUILTIN_DESIGNS_DIR, d, "index.html")))
-    return ids
+    """The built-in design "Klassisch" (site/ in the repo)."""
+    return ["default"]
 
 
 def design_dir(design_id):
@@ -762,9 +757,6 @@ def design_dir(design_id):
         return DEFAULT_DESIGN_DIR
     if not DESIGN_ID_RE.match(design_id or ""):
         return None
-    builtin = os.path.join(BUILTIN_DESIGNS_DIR, design_id)
-    if os.path.isfile(os.path.join(builtin, "index.html")):
-        return builtin
     return os.path.join(DESIGNS_DIR, design_id)
 
 
@@ -935,7 +927,7 @@ def extract_design(data, filename):
 
         did = manifest.get("id") if isinstance(manifest.get("id"), str) else ""
         if did and not DESIGN_ID_RE.match(did):
-            raise DesignError('design.json: "id" darf nur a–z, 0–9 und - enthalten (max. 40 Zeichen), z. B. "sternenhimmel".')
+            raise DesignError('design.json: "id" darf nur a–z, 0–9 und - enthalten (max. 40 Zeichen), z. B. "mein-design".')
         if not did:
             stem = os.path.basename(filename or "").rsplit(".", 1)[0]
             did = slugify(stem) or "design-" + datetime.now().strftime("%Y%m%d%H%M%S")
@@ -981,31 +973,21 @@ def finish_install(old):
 
 
 def migrate_designs():
-    """An uploaded design whose id now belongs to a built-in design (e.g. an
-    own "sternenhimmel" from before that one shipped) would be shadowed by the
-    built-in. Rename it to <id>-eigen; DESIGN and its texts follow."""
-    if not os.path.isdir(DESIGNS_DIR):
+    """Tidy up after a crash or an update: remove half-finished uploads, and
+    if the active design no longer exists (e.g. a built-in design that was
+    removed from the repo), switch back to "Klassisch" and say so."""
+    if os.path.isdir(DESIGNS_DIR):
+        for did in sorted(os.listdir(DESIGNS_DIR)):
+            if did.startswith((".upload-", ".old-")):
+                shutil.rmtree(os.path.join(DESIGNS_DIR, did), ignore_errors=True)
+    if not os.path.isfile(SITE_ENV):
         return
-    builtins = set(builtin_ids())
-    for did in sorted(os.listdir(DESIGNS_DIR)):
-        path = os.path.join(DESIGNS_DIR, did)
-        if did.startswith((".upload-", ".old-")):
-            shutil.rmtree(path, ignore_errors=True)   # left over from a crash
-            continue
-        if did not in builtins or did == "default" or not os.path.isdir(path):
-            continue
-        new, n = f"{did}-eigen", 2
-        while new in builtins or os.path.exists(os.path.join(DESIGNS_DIR, new)):
-            new, n = f"{did}-eigen-{n}", n + 1
-        os.rename(path, os.path.join(DESIGNS_DIR, new))
-        texts = os.path.join(TEXTS_DIR, f"{did}.json")
-        if os.path.isfile(texts) and not os.path.exists(os.path.join(TEXTS_DIR, f"{new}.json")):
-            os.rename(texts, os.path.join(TEXTS_DIR, f"{new}.json"))
-        if (parse_env(read_text(SITE_ENV)).get("DESIGN") or "") == did:
-            write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"DESIGN": new}))
-        add_notice(f"Dein hochgeladenes Design „{did}“ heisst jetzt „{new}“: "
-                   f"Es gibt inzwischen ein eingebautes Design mit der Id „{did}“.")
-        log(f"renamed uploaded design {did} -> {new} (id now used by a built-in design)")
+    active = parse_env(read_text(SITE_ENV)).get("DESIGN") or "default"
+    folder = design_dir(active)
+    if active != "default" and not (folder and os.path.isfile(os.path.join(folder, "index.html"))):
+        write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"DESIGN": "default"}))
+        add_notice(f"Das Design „{active}“ gibt es nicht mehr. Die Seite verwendet jetzt wieder „Klassisch“.")
+        log(f"active design {active} not found, switched to default")
 
 
 def test_build(folder):
@@ -2228,10 +2210,10 @@ def tab_start(c):
 <section class="card two">
   <div>
     <h2>Teilen</h2>
-    <p>Schick ihr den Link oben, zum Beispiel per Nachricht, oder zeig den <strong>QR-Code</strong>
+    <p>Schick den Link oben dem Geburtstagskind, zum Beispiel per Nachricht, oder zeig den <strong>QR-Code</strong>
     (lässt sich auch als Bild speichern und auf eine Karte drucken).</p>
     <p class="muted small">Tipp: Mit einem Countdown unter <a href="{tab_url('extras')}">Extras</a> bleibt die Seite
-    bis zum Geburtstag verdeckt, auch wenn sie den Link schon hat.</p>
+    bis zum Geburtstag verdeckt, auch wenn der Link schon verschickt ist.</p>
   </div>
   <div>
     <div class="card-head"><h2>Zuletzt geändert</h2><a href="{tab_url('system')}">Verlauf</a></div>
@@ -2251,7 +2233,7 @@ def tab_texte(c):
   <h2>Brief &amp; Namen</h2>
   <form method="post" action="/admin/settings" class="grid" data-draft="brief">
     {csrf}
-    <label>Ihr Name <span class="muted">(„Alles Gute, …!“)</span>
+    <label>Name des Geburtstagskinds <span class="muted">(„Alles Gute, …!“)</span>
       <input name="HER_NAME" value="{e(cfg.get('HER_NAME', ''))}" required maxlength="60">
     </label>
     <label>Dein Name <span class="muted">(Unterschrift)</span>
@@ -2333,7 +2315,7 @@ def texts_card(c, did):
 <section class="card">
   <div class="card-head"><h2>Seitentexte</h2><span class="muted small">Design: {e(design_name)}</span></div>
   <p class="muted small">Jeder Text auf der Seite lässt sich ändern. Leeres Feld = Standardtext (grau).
-  <code>{{name}}</code> wird zu ihrem Namen, <code>{{from}}</code> zu deinem.</p>
+  <code>{{name}}</code> wird zum Namen des Geburtstagskinds, <code>{{from}}</code> zu deinem.</p>
   {note}
   <form method="post" action="/admin/texts" class="grid" data-draft="texts-{e(did)}">
     {csrf}
@@ -2422,7 +2404,7 @@ def tab_medien(c):
   </div>
   <div>
     <h2>Musik</h2>
-    <p class="muted small">Läuft leise im Hintergrund, sobald sie die Seite antippt; unten rechts lässt sie sich
+    <p class="muted small">Läuft leise im Hintergrund, sobald die Seite angetippt wird; unten rechts lässt sie sich
     ausschalten.{f' Aktuell: <code>music.{e(mext)}</code>.' if music else ''}</p>
     {music_box}
     <form method="post" action="/admin/music" enctype="multipart/form-data">
@@ -3105,7 +3087,7 @@ class Handler(BaseHTTPRequestHandler):
         letter = SEPARATORS_RE.sub("\n", form.get("LETTER").replace("\r\n", "\n").replace("\r", "\n")).strip()
         errors = []
         if not vals["HER_NAME"] or len(vals["HER_NAME"]) > 60:
-            errors.append("Ihr Name: 1–60 Zeichen.")
+            errors.append("Name des Geburtstagskinds: 1–60 Zeichen.")
         if not vals["YOUR_NAME"] or len(vals["YOUR_NAME"]) > 60:
             errors.append("Dein Name: 1–60 Zeichen.")
         if not re.fullmatch(r"\d{1,2}", vals["CANDLES"]) or not 1 <= int(vals["CANDLES"]) <= 15:
@@ -3637,7 +3619,7 @@ class Handler(BaseHTTPRequestHandler):
             active = parse_env(read_text(SITE_ENV)).get("DESIGN") or "default"
             folder = design_dir(did)
             if is_builtin(did) or not folder or not os.path.isdir(folder):
-                sess["flash"].append(("error", "Eingebaute Designs können nicht gelöscht werden.", ""))
+                sess["flash"].append(("error", "Das eingebaute Design „Klassisch“ kann nicht gelöscht werden.", ""))
             elif did == active:
                 sess["flash"].append(("error", "Das aktive Design kann nicht gelöscht werden. Erst ein anderes aktivieren.", ""))
             else:

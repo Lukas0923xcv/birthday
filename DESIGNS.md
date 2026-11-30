@@ -74,7 +74,7 @@ Diese Dateien erzeugt der Build selbst. Liegen sie im Design, gilt:
 {
   "id": "mein-design",
   "name": "Mein Design",
-  "description": "Dunkelblau mit Sternschnuppen statt Kerzen.",
+  "description": "Dunkelblau mit Sternen statt Kerzen.",
   "author": "Lukas",
   "icon_background": "#102040"
 }
@@ -82,7 +82,7 @@ Diese Dateien erzeugt der Build selbst. Liegen sie im Design, gilt:
 
 | Feld | Bedeutung |
 |---|---|
-| `id` | Kennung, nur `a–z 0–9 -`, max. 40 Zeichen. Fehlt sie, wird sie aus dem Zip-Namen gebildet (`Mein Design.zip` → `mein-design`). Reserviert sind die Ids der eingebauten Designs: `default`, `sternenhimmel`, `luftballons` (und jedes weitere Design im Ordner `designs/` des Repos). Ein Zip mit so einer Id wird abgelehnt; ein früher hochgeladenes Design, dessen Id inzwischen ein eingebautes Design trägt, wird beim Update automatisch in `<id>-eigen` umbenannt (die Admin-Konsole sagt Bescheid). **Gleiche Id = Update:** das alte Design wird ersetzt (ist es aktiv, wird sofort neu veröffentlicht). |
+| `id` | Kennung, nur `a–z 0–9 -`, max. 40 Zeichen. Fehlt sie, wird sie aus dem Zip-Namen gebildet (`Mein Design.zip` → `mein-design`). `default` ist reserviert (das eingebaute Design „Klassisch“). **Gleiche Id = Update:** das alte Design wird ersetzt (ist es aktiv, wird sofort neu veröffentlicht). |
 | `name` | Anzeigename in der Admin-Konsole (max. 60 Zeichen) |
 | `description` | kurze Beschreibung (max. 300 Zeichen) |
 | `author` | optional |
@@ -103,7 +103,7 @@ Alle Werte sind HTML-escaped, du musst nichts selbst escapen.
 
 | Platzhalter | Wird zu | Wo verwenden |
 |---|---|---|
-| `__HER_NAME__` | ihr Name | Text oder Attribut |
+| `__HER_NAME__` | Name des Geburtstagskinds | Text oder Attribut |
 | `__YOUR_NAME__` | dein Name | Text oder Attribut |
 | `__CANDLES__` | Kerzenzahl `1`–`15` | z. B. `data-candles="__CANDLES__"` |
 | `__MESSAGE__` | kurze Nachricht, Zeilenumbrüche als `<br>` (kann leer sein) | nur als Inhalt eines Elements, z. B. `<p>__MESSAGE__</p>` |
@@ -145,7 +145,7 @@ Zeitpunkt alles im `<body>` aus und legt eine eigene Karte darüber.
 ### Seitentexte: texts.json (optional)
 
 Mit einer `texts.json` im Design lässt sich jeder Text der Seite in der Admin-Konsole ändern
-(*Texte → Seitentexte*) und die Sprache umstellen. Die eingebauten Designs zeigen, wie das aussieht.
+(*Texte → Seitentexte*) und die Sprache umstellen. Das eingebaute Design „Klassisch“ (`site/texts.json`) zeigt, wie das aussieht.
 
 ```json
 {
@@ -174,7 +174,7 @@ So kommen die Texte in die Seite:
 - `__LANG__` wird zum Sprachcode, für `<html lang="__LANG__">`.
 - `texts.js` setzt `window.BDAY_TEXTS = {"title": "…", …}` für dein JavaScript. Lade es vor
   deinem Skript: `<script src="texts.js?v=__VERSION__"></script>`.
-- `{name}` und `{from}` in einem Text werden zu ihrem und deinem Namen.
+- `{name}` und `{from}` in einem Text werden zum Namen des Geburtstagskinds und zu deinem.
 - Hat das Design einen Text `photo_alt`, wird er der Alternativtext der Fotos.
 
 Geänderte Texte speichert die Konsole in `/var/lib/birthday/texts/<design-id>.json`; leere Felder
@@ -235,7 +235,7 @@ Weitere Hinweise:
 - **Audio:** Browser spielen Ton erst nach einer Berührung ab, nicht automatisch beim Laden.
 - **Fotos** im Design selbst vorher verkleinern und Metadaten entfernen
   (das Foto aus der Admin-Konsole wird automatisch bereinigt, Design-Dateien nicht).
-- **Mobile first:** sie öffnet den Link fast sicher auf dem Handy.
+- **Mobile first:** Der Link wird fast sicher auf dem Handy geöffnet.
   `<meta name="viewport" content="width=device-width, initial-scale=1">` nicht vergessen.
 - `prefers-reduced-motion` respektieren, wenn es viel Animation gibt.
 - Arbeitest du mit dem `hidden`-Attribut (Brief erst später zeigen), setz
