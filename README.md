@@ -14,6 +14,21 @@ passwortgeschützte **Admin-Konsole**, in der du alles im Browser einstellst.
 
 ![Screenshot: Torte, Umschlag und Brief](docs/screenshot.png)
 
+### Was das Geburtstagskind sieht
+
+Aufgenommen auf einem Handy (390 px breit) mit den Beispielwerten aus `site.env.example`.
+Die Link-Vorschau stammt aus WhatsApp; Name und Domain sind unkenntlich gemacht.
+
+| Link im Chat | Torte | Ein paar Kerzen aus | Umschlag |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screens/0-link-vorschau.png" width="200" alt="WhatsApp-Vorschau: Torte, Titel Für …, Text Etwas für dich."> | <img src="docs/screens/1-torte.png" width="200" alt="Torte mit neun brennenden Kerzen, darüber Schönen Abend · für dich"> | <img src="docs/screens/2-kerzen-aus.png" width="200" alt="Torte mit fünf gelöschten Kerzen, Noch 4 Kerzen"> | <img src="docs/screens/3-umschlag.png" width="200" alt="Versiegelter Umschlag Für Alex"> |
+
+| Brief | Wunsch-Kerze | Nach dem Antippen |
+|:---:|:---:|:---:|
+| <img src="docs/screens/4-brief.png" width="200" alt="Brief: Alles Gute, Alex!, Nachricht, Brieftext, Unterschrift"> | <img src="docs/screens/5-wunsch.png" width="200" alt="Was wünschst du dir? Eingabefeld und brennende Kerze"> | <img src="docs/screens/6-wunsch-aus.png" width="200" alt="Gelöschte Kerze, Möge er in Erfüllung gehen."> |
+
+Die Begrüssung über der Torte richtet sich nach der Uhrzeit auf dem Handy (hier: Abend).
+
 **Das Wichtigste in Kürze**
 
 - **Keine Fremddienste:** nur HTML, CSS und JavaScript vom eigenen Server. Keine CDNs,
