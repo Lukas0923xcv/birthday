@@ -62,10 +62,10 @@ async function loadTexts(page) {
 
 async function openPage(browser, opts = {}) {
   const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
+    viewport: opts.desktop ? { width: 1280, height: 800 } : { width: 390, height: 844 },
     deviceScaleFactor: opts.scale || 1,
-    isMobile: true,
-    hasTouch: true,
+    isMobile: !opts.desktop,
+    hasTouch: !opts.desktop,
     reducedMotion: opts.reducedMotion || 'no-preference'
   });
   const page = await context.newPage();
@@ -99,6 +99,33 @@ async function openPage(browser, opts = {}) {
     check(root.status() === 404, `bare domain ${u.origin}/ -> ${root.status()} (secret path ${u.pathname})`);
   }
   return { context, page, problems };
+}
+
+// Screen centres of the candles' tap columns, left to right.
+async function candleCentres(page) {
+  // x from the candle itself (the outer tap columns are wider at the edge),
+  // y from the middle of the tap column.
+  return page.locator('.hit').evaluateAll((hs) => {
+    // Candles are drawn back row first, so sort them left to right.
+    const xs = [...document.querySelectorAll('#cake .candle')]
+      .map((k) => { const c = k.querySelector('rect').getBoundingClientRect(); return c.left + c.width / 2; })
+      .sort((a, b) => a - b);
+    return hs.map((h, i) => {
+      const r = h.getBoundingClientRect();
+      return { x: xs[i], y: r.top + r.height / 2 };
+    });
+  });
+}
+
+// A finger drag from (x0, y) to (x1, y), as real touch events.
+async function touchSwipe(page, x0, x1, y, steps = 12) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y }] });
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + ((x1 - x0) * i) / steps, y }] });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
 }
 
 async function blowAllByTap(page) {
@@ -245,6 +272,47 @@ async function finalChecks(page, problems, label) {
     await page.waitForSelector('#envelope-screen.show');
     await page.waitForTimeout(3200);
     await page.screenshot({ path: path.join(OUT, 'envelope.png') });
+    await context.close();
+  }
+
+  // ---- Overlapping taps and swipes -------------------------------------------
+  console.log('Tap between candles, swipe (touch) and drag (mouse):');
+  {
+    const { context, page, problems } = await openPage(browser);
+    const c = await candleCentres(page);
+    const n = c.length;
+    const outCount = () => page.locator('.candle.out').count();
+    if (n >= 3) {
+      const mid = Math.floor(n / 2);
+      await page.touchscreen.tap(c[mid].x, c[mid].y);
+      check((await outCount()) === 1, 'tap right on a candle blows out only that one');
+      await page.touchscreen.tap((c[0].x + c[1].x) / 2, c[0].y);
+      check((await outCount()) === 3, 'tap between two candles blows out both');
+    }
+    await touchSwipe(page, c[n - 1].x, c[n - 1].x + 1, c[0].y + 1, 2); // finger jitter: still a tap
+    check((await outCount()) === (n >= 3 ? 4 : 1), 'a tap with a little finger jitter still counts as a tap');
+    await touchSwipe(page, c[0].x - 10, c[n - 1].x + 10, c[0].y);
+    await page.waitForTimeout(100);
+    check((await outCount()) === n, `one swipe across the cake blows out all ${n} candles`);
+    await envelopeToLetter(page, 'swipe');
+    await finalChecks(page, problems, 'swipe');
+    await context.close();
+  }
+  {
+    const { context, page, problems } = await openPage(browser, { desktop: true });
+    const c = await candleCentres(page);
+    const n = c.length;
+    await page.mouse.move(c[n - 1].x + 10, c[0].y);
+    await page.mouse.down();
+    await page.mouse.move(c[0].x - 10, c[0].y, { steps: 3 }); // few, far-apart moves
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    check((await page.locator('.candle.out').count()) === n, `one mouse drag blows out all ${n} candles`);
+    await page.mouse.click(c[0].x, c[0].y);
+    check((await page.locator('.candle.out').count()) === n, 'mouse click after the drag changes nothing');
+    await page.waitForSelector('#envelope-screen.show', { timeout: 4000 });
+    check(true, 'mouse drag: envelope arrives');
+    await finalChecks(page, problems, 'mouse drag');
     await context.close();
   }
 

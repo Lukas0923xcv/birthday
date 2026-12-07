@@ -1,4 +1,4 @@
-/* Birthday cake: tap each flame to blow it out. No dependencies, CSP-safe
+/* Birthday cake: tap or swipe across the flames to blow them out. No dependencies, CSP-safe
    (no inline styles: only classes, SVG attributes and CSS custom properties
    set through the CSSOM). */
 (() => {
@@ -63,6 +63,12 @@
   let confettiFrame = 0;
   let svgRoot = null;
   let reach = 26;
+  let tapRadius = 30;
+  let swipeRadius = 20;
+  let hitTop = 46;
+  let hitBottom = 200;
+  let swipe = null;
+  let lastBuzz = 0;
 
   // ---------------------------------------------------------------- helpers
 
@@ -92,14 +98,21 @@
       : T('cake_aria_many', 'Geburtstagstorte mit {n} Kerzen', { n: CANDLES }));
     const layout = drawn;
 
-    // Invisible tap targets: one column per candle (x positions are unique).
+    // Invisible tap targets, one column per candle (x positions are unique).
+    // They carry focus, keyboard and screen-reader access. Touch and mouse
+    // input is handled on the whole cake instead (see blowAt), so one tap can
+    // reach two candles and a swipe can blow out a whole row.
     const spacing = CANDLES > 1 ? layout[1].x - layout[0].x : 60;
     const hitW = Math.min(spacing, 44);
     const edge = CANDLES > 1 ? 14 : 0;
     reach = Math.max(spacing * 1.6, 24);
+    // A tap right on a candle takes only that one (its neighbours are one
+    // spacing away); a tap between two takes both.
+    tapRadius = CANDLES > 1 ? spacing * 0.8 : 30;
+    swipeRadius = CANDLES > 1 ? spacing * 0.55 : 30;
     const gHits = el('g', {}, svg);
-    const hitTop = 46;
-    const hitBottom = TOP.y + 4;
+    hitTop = 46;
+    hitBottom = TOP.y + 24;
 
     candles = drawn.map((d, i) => {
       const hit = el('g', {
@@ -115,12 +128,15 @@
         x: f1(d.x - hitW / 2 + 0.5 - left),
         y: hitTop,
         width: f1(hitW - 1 + left + right),
-        height: hitBottom - hitTop,
+        height: f1(hitBottom - hitTop),
         rx: 6
       }, hit);
 
       const candle = { ...d, hit, lit: true };
-      hit.addEventListener('click', () => {
+      // Pointer input is handled by the cake. A click without a pointer
+      // (detail 0) comes from a screen reader or similar: one candle each.
+      hit.addEventListener('click', (ev) => {
+        if (ev.detail !== 0) return;
         const target = nearestLit(candle);
         if (target) blowOut(target);
       });
@@ -132,6 +148,11 @@
       });
       return candle;
     });
+
+    svg.addEventListener('pointerdown', onPointerDown);
+    svg.addEventListener('pointermove', onPointerMove);
+    svg.addEventListener('pointerup', onPointerUp);
+    svg.addEventListener('pointercancel', cancelSwipe);
 
     cakeEl.replaceChildren(svg);
     svgRoot = svg;
@@ -148,6 +169,70 @@
       if (d <= reach && (!best || d < Math.abs(best.x - c.x))) best = k;
     }
     return best;
+  }
+
+  // Pointer position in the cake's SVG coordinates.
+  function toSvg(ev) {
+    const m = svgRoot && svgRoot.getScreenCTM();
+    if (!m) return null;
+    const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse());
+    return { x: pt.x, y: pt.y };
+  }
+
+  const inBand = (p) => p.y >= hitTop - 10 && p.y <= hitBottom;
+
+  // Blow out every lit candle within radius r of x (sorted from the tap
+  // outwards, so the smoke starts where the finger is).
+  function blowRange(from, to, r) {
+    const lo = Math.min(from, to) - r;
+    const hi = Math.max(from, to) + r;
+    const hits = candles.filter((k) => k.lit && k.x >= lo && k.x <= hi)
+      .sort((a, b) => Math.abs(a.x - to) - Math.abs(b.x - to));
+    hits.forEach((k, i) => blowOut(k, false, i * 70));
+    return hits.length;
+  }
+
+  // A gesture is a tap until the pointer travels a few units; from then on it
+  // is a swipe. The tap acts when the finger lifts, so a scroll that starts
+  // on the cake (the browser cancels the pointer) blows nothing out.
+  function onPointerDown(ev) {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    const p = toSvg(ev);
+    if (!p || !inBand(p) || litCount === 0) return;
+    swipe = { id: ev.pointerId, x0: p.x, y0: p.y, x: p.x, moving: false, blown: 0 };
+    try { svgRoot.setPointerCapture(ev.pointerId); } catch (_) { /* ignore */ }
+  }
+
+  // Dragging across the cake blows out every candle the pointer passes,
+  // including the ones between two pointer events on a fast swipe.
+  function onPointerMove(ev) {
+    if (!swipe || ev.pointerId !== swipe.id) return;
+    const p = toSvg(ev);
+    if (!p) return;
+    if (!swipe.moving) {
+      if (Math.hypot(p.x - swipe.x0, p.y - swipe.y0) < 6) return;
+      swipe.moving = true;
+    }
+    if (inBand(p)) swipe.blown += blowRange(swipe.x, p.x, swipeRadius);
+    swipe.x = p.x;
+  }
+
+  function onPointerUp(ev) {
+    if (!swipe || ev.pointerId !== swipe.id) return;
+    const s = swipe;
+    swipe = null;
+    if (s.blown > 0 || litCount === 0) return;
+    const x = s.moving ? s.x : s.x0;
+    if (blowRange(x, x, tapRadius) === 0) {
+      // Nothing in reach: take the closest lit candle nearby, so a tap on a
+      // candle that is already out still does something.
+      const target = nearestLit({ x, lit: false });
+      if (target) blowOut(target);
+    }
+  }
+
+  function cancelSwipe(ev) {
+    if (swipe && ev.pointerId === swipe.id) swipe = null;
   }
 
   // ---------------------------------------------------------------- behaviour
@@ -181,20 +266,25 @@
   }
 
   function vibrate() {
+    // Several candles at once: one buzz, not a rattle.
+    const now = Date.now();
+    if (now - lastBuzz < 150) return;
+    lastBuzz = now;
     try {
       if (typeof navigator.vibrate === 'function') navigator.vibrate(25);
     } catch (_) { /* ignore */ }
   }
 
-  function smoke(c) {
+  function smoke(c, delay) {
     if (reducedMotion() || !svgRoot) return;
     const g = el('g', { class: 'smoke' }, svgRoot);
+    if (delay) g.style.setProperty('--smoke-delay', `${delay}ms`);
     for (let i = 0; i < 3; i++) {
       const puff = el('circle', { class: 'smoke-puff', cx: f1(c.x), cy: f1(c.wickTop - 2), r: 2.5 + i }, g);
       puff.style.setProperty('--delay', `${i * 0.12}s`);
       puff.style.setProperty('--dx', `${rand(-8, 8).toFixed(1)}px`);
     }
-    later(() => g.remove(), 1600);
+    later(() => g.remove(), 1600 + (delay || 0));
   }
 
   function later(fn, ms) {
@@ -210,15 +300,16 @@
     confettiFrame = 0;
   }
 
-  function blowOut(c, fromKeyboard) {
+  function blowOut(c, fromKeyboard, delay) {
     if (!c.lit) return;
     c.lit = false;
     litCount--;
+    c.g.style.setProperty('--out-delay', `${delay || 0}ms`);
     c.g.classList.add('out');
     c.hit.setAttribute('aria-disabled', 'true');
     c.hit.setAttribute('tabindex', '-1');
     c.hit.setAttribute('aria-label', T('candle_out_aria', 'Kerze {nr} ist aus', { nr: candles.indexOf(c) + 1, n: CANDLES }));
-    smoke(c);
+    smoke(c, delay);
     vibrate();
     updateStatus();
 
