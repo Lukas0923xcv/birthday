@@ -1,16 +1,15 @@
 {
   "languages": ["de", "en"],
   "texts": [
-    {"id": "page_title", "group": "Seite & Link-Vorschau", "label": "Titel (Browser-Tab und Link-Vorschau)", "de": "Etwas Kleines für dich 🎂", "en": "A little something for you 🎂"},
-    {"id": "page_description", "group": "Seite & Link-Vorschau", "label": "Beschreibung in der Link-Vorschau", "de": "Wünsch dir was.", "en": "Make a wish."},
+    {"id": "page_title", "group": "Seite & Link-Vorschau", "label": "Titel (Browser-Tab und Link-Vorschau)", "de": "Für {name}", "en": "For {name}"},
+    {"id": "page_description", "group": "Seite & Link-Vorschau", "label": "Beschreibung in der Link-Vorschau", "de": "Etwas für dich.", "en": "Something for you."},
     {"id": "og_image_alt", "group": "Seite & Link-Vorschau", "label": "Beschreibung des Vorschaubilds", "de": "Eine Geburtstagstorte mit Kerzen auf salbeigrünem Hintergrund", "en": "A birthday cake with candles on a sage-green background", "hint": "Für Screenreader in Link-Vorschauen"},
     {"id": "og_locale", "group": "Seite & Link-Vorschau", "label": "Sprachcode der Link-Vorschau", "de": "de_DE", "en": "en_GB", "hint": "Technisch (og:locale), z. B. de_DE, de_CH oder en_GB"},
 
     {"id": "greeting", "group": "Begrüssung", "label": "Zeile über dem Titel (ohne JavaScript)", "de": "Für dich", "en": "For you"},
     {"id": "greeting_morning", "group": "Begrüssung", "label": "Gruss am Morgen (5–11 Uhr)", "de": "Guten Morgen", "en": "Good morning"},
     {"id": "greeting_day", "group": "Begrüssung", "label": "Gruss am Tag (11–17 Uhr)", "de": "Schönen Tag", "en": "Good afternoon"},
-    {"id": "greeting_evening", "group": "Begrüssung", "label": "Gruss am Abend (17–22 Uhr)", "de": "Schönen Abend", "en": "Good evening"},
-    {"id": "greeting_night", "group": "Begrüssung", "label": "Gruss in der Nacht (22–5 Uhr)", "de": "Gute Nacht", "en": "Hello, night owl"},
+    {"id": "greeting_evening", "group": "Begrüssung", "label": "Gruss am Abend und in der Nacht (17–5 Uhr)", "de": "Schönen Abend", "en": "Good evening"},
     {"id": "greeting_suffix", "group": "Begrüssung", "label": "Zusatz hinter dem Gruss", "de": "· für dich", "en": "· just for you", "hint": "Folgt nach einem Leerzeichen auf den Gruss: „Guten Morgen · für dich“"},
 
     {"id": "title", "group": "Torte", "label": "Überschrift über der Torte", "de": "Wünsch dir etwas.", "en": "Make a wish.", "multiline": true},
@@ -29,11 +28,11 @@
 
     {"id": "letter_kicker", "group": "Brief", "label": "Zeile über der Überschrift", "de": "Zum Geburtstag", "en": "It's your day"},
     {"id": "letter_title", "group": "Brief", "label": "Überschrift vor dem Namen", "de": "Alles Gute,", "en": "Happy birthday,"},
-    {"id": "letter_title_end", "group": "Brief", "label": "Überschrift nach dem Namen", "de": "!\u00a0🎉", "en": "!\u00a0🎉", "hint": "Steht direkt hinter dem Namen und bricht nicht um"},
+    {"id": "letter_title_end", "group": "Brief", "label": "Überschrift nach dem Namen", "de": "!", "en": "!", "hint": "Steht direkt hinter dem Namen und bricht nicht um"},
     {"id": "photo_alt", "group": "Brief", "label": "Screenreader: Foto", "de": "Foto", "en": "Photo"},
     {"id": "ps_tab", "group": "Brief", "label": "P.S.-Knopf", "de": "P.S.", "en": "P.S."},
     {"id": "ps_label", "group": "Brief", "label": "P.S. vor dem Text", "de": "P.S.", "en": "P.S."},
-    {"id": "wish_open", "group": "Brief", "label": "Knopf: Wunschkerze", "de": "Eine Kerze für deinen Wunsch", "en": "A candle for your wish"},
+    {"id": "wish_open", "group": "Brief", "label": "Knopf: Wunschkerze", "de": "Wünsch dir etwas", "en": "A candle for your wish"},
     {"id": "again", "group": "Brief", "label": "Knopf: nochmal anzünden", "de": "Nochmal anzünden", "en": "Light them again"},
 
     {"id": "wish_kicker", "group": "Wunschkerze", "label": "Zeile über der Frage", "de": "Ein Wunsch", "en": "A wish"},
@@ -41,10 +40,10 @@
     {"id": "wish_label", "group": "Wunschkerze", "label": "Text über dem Eingabefeld", "de": "Schreib ihn auf – er bleibt hier, niemand liest ihn.", "en": "Write it down – it stays right here, and no one will read it.", "multiline": true},
     {"id": "wish_placeholder", "group": "Wunschkerze", "label": "Platzhalter im Eingabefeld", "de": "Ich wünsche mir …", "en": "I wish…"},
     {"id": "wish_candle_aria", "group": "Wunschkerze", "label": "Screenreader: Kerze auspusten", "de": "Kerze auspusten", "en": "Blow out the candle"},
-    {"id": "wish_hint", "group": "Wunschkerze", "label": "Hinweis unter der Kerze", "de": "Dann puste die Kerze aus.", "en": "Then blow out the candle."},
+    {"id": "wish_hint", "group": "Wunschkerze", "label": "Hinweis unter der Kerze", "de": "Dann tippe auf die Flamme.", "en": "Then blow out the candle."},
     {"id": "wish_done", "group": "Wunschkerze", "label": "Nach dem Auspusten", "de": "Möge er in Erfüllung gehen.", "en": "May it come true."},
     {"id": "wish_back", "group": "Wunschkerze", "label": "Knopf: zurück zum Brief", "de": "Zurück zum Brief", "en": "Back to the letter"},
 
-    {"id": "noscript", "group": "Ohne JavaScript", "label": "Gruss über deiner Nachricht", "de": "Alles Gute, {name}! 🎉", "en": "Happy birthday, {name}! 🎉", "hint": "{name} = Name des Geburtstagskinds. Nur zu sehen, wenn JavaScript ausgeschaltet ist."}
+    {"id": "noscript", "group": "Ohne JavaScript", "label": "Gruss über deiner Nachricht", "de": "Alles Gute, {name}!", "en": "Happy birthday, {name}!", "hint": "{name} = Name des Geburtstagskinds. Nur zu sehen, wenn JavaScript ausgeschaltet ist."}
   ]
 }

@@ -716,6 +716,7 @@ body::before {
   font-size: 1.15rem;
   line-height: 1.35;
   color: var(--ink-soft);
+  text-wrap: balance;
 }
 
 .wish-input {

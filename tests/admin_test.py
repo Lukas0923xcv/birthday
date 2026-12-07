@@ -680,7 +680,7 @@ def run(base, state, web, preview):
     check("Seitentexte" in html and 'name="t_envelope_hint"' in html and 'placeholder="Tippe, um ihn zu öffnen"' in html,
           "page texts of the active design listed with the default as placeholder")
     st, _, _ = c.post("/admin/texts", {"csrf": csrf, "design": "default", "PAGE_LANG": "de", "action": "save",
-                                       "t_envelope_hint": "Mach auf, {name} <3", "t_wish_open": "Eine Kerze für deinen Wunsch",
+                                       "t_envelope_hint": "Mach auf, {name} <3", "t_wish_open": "Wünsch dir etwas",
                                        "t_title": "Zeile 1\r\nZeile 2"})
     over = json.load(open(os.path.join(state, "texts", "default.json")))
     check(over == {"envelope_hint": "Mach auf, {name} <3", "title": "Zeile 1\nZeile 2"},
