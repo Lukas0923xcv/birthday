@@ -173,7 +173,8 @@ body::before {
   width: 100%;
   height: auto;
   overflow: visible;
-  touch-action: manipulation;
+  /* Vertical scrolling stays; a sideways drag blows out candles (app.js). */
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -200,7 +201,7 @@ body::before {
   animation: glow var(--dur, 1.3s) ease-in-out var(--delay, 0s) infinite alternate;
 }
 
-.candle.out .flame { opacity: 0; transform: scale(0.2); }
+.candle.out .flame { opacity: 0; transform: scale(0.2); transition-delay: var(--out-delay, 0ms); }
 .candle.out .glow { opacity: 0; animation: none; }
 
 @keyframes flicker {
@@ -236,7 +237,7 @@ body::before {
   transform-box: fill-box;
   transform-origin: 50% 50%;
   animation: puff 1.2s ease-out forwards;
-  animation-delay: var(--delay, 0s);
+  animation-delay: calc(var(--smoke-delay, 0ms) + var(--delay, 0s));
 }
 
 @keyframes puff {
