@@ -1,7 +1,8 @@
-# Geburtstagsseite 🎂
+# Geburtstagsseite
 
 Eine kleine Geburtstagsseite zum Verschicken, für wen auch immer: Das Geburtstagskind öffnet
-einen geheimen Link und sieht eine Torte mit Kerzen, die es einzeln antippt und auspustet. Nach der letzten Kerze
+einen geheimen Link und sieht eine Torte mit Kerzen, die es antippt oder mit einem Wisch über die
+Torte auspustet. Nach der letzten Kerze
 gibt es Konfetti, ein versiegelter Umschlag „Für …“ kommt herein, und darin wartet dein
 Brief: Gruss, Nachricht, auf Wunsch ein langer Brief, Fotos, deine handgeschriebene
 Unterschrift und ein P.S. zum Aufklappen. Am Ende gibt es noch eine Kerze für den eigenen
@@ -158,7 +159,7 @@ und unter „Details“ steht, woran es lag.
   sichert der Browser laufend als Entwurf. Läuft die Sitzung ab oder schliesst du den Tab
   versehentlich, bietet die Konsole den Text beim nächsten Öffnen wieder an.
 - **Seitentexte:** Jeder Satz der Seite lässt sich ändern: Titel und Link-Vorschau, die
-  Begrüssung je nach Tageszeit, die Hinweise unter der Torte, der Umschlag, die Wunsch-Kerze
+  Begrüssung je nach Tageszeit (Gerätezeit: 5–11 Uhr Morgen, 11–17 Uhr Tag, sonst Abend), die Hinweise unter der Torte, der Umschlag, die Wunsch-Kerze
   usw. Ein leeres Feld heisst Standardtext (grau angezeigt). `{name}` wird zum Namen des Geburtstagskinds,
   `{from}` zu deinem. Die **Sprache** stellt alle Standardtexte auf Deutsch oder Englisch um.
   Jedes Design hat seine eigenen Texte. Mit *Vorschau* siehst du die Änderung, bevor sie live geht.
@@ -375,13 +376,14 @@ Danach den Proxy Host in NPM löschen. Oder gleich den ganzen Container entsorge
 
 - [ ] `https://DOMAIN/` (ohne Geheimnis) → 404
 - [ ] Der geheime Link lädt: Torte mit der richtigen Kerzenzahl, Flammen flackern
-- [ ] Jede Flamme antippen: sie geht aus, ein wenig Rauch
+- [ ] Eine Flamme antippen: sie geht aus, ein wenig Rauch. Zwischen zwei Kerzen tippen: beide gehen aus
+- [ ] Mit dem Finger seitlich über die Torte wischen: alle Kerzen auf dem Weg gehen aus; senkrecht scrollen löscht keine
 - [ ] Letzte Kerze: Konfetti, dann kommt der Umschlag „Für …“
 - [ ] Umschlag öffnen: Brief mit Nachricht, Brieftext, Foto(s), Unterschrift; „P.S.“ klappt auf
-- [ ] Wunsch-Kerze: Wunsch tippen, auspusten, „Zurück zum Brief“; „Nochmal anzünden“ setzt alles zurück
+- [ ] Wunsch-Kerze: Wunsch tippen, auf die Flamme tippen, „Zurück zum Brief“; „Nochmal anzünden“ setzt alles zurück
 - [ ] Mit Countdown: Karte mit der Zeit bis zum Geburtstag; nach Ablauf öffnet sich die Seite
 - [ ] Mit Musik: startet nach dem ersten Antippen, der Knopf unten rechts schaltet sie aus
-- [ ] Link in einem Chat schicken: Vorschau mit Bild
+- [ ] Link in einem Chat schicken: Vorschau mit Bild, Titel „Für <Name>“, Text „Etwas für dich.“
 - [ ] Browser-Konsole: keine Fehler, keine CSP-Meldungen
 
 **Header und Firewall:**
@@ -402,7 +404,8 @@ node tests/smoke.cjs "http://127.0.0.1/<SECRET>/" # die Seite im Headless-Browse
 ```
 
 `smoke.cjs` spielt die Seite mit 390×844 (Touch) durch: alle Kerzen, Umschlag, Brief, P.S.,
-Wunsch-Kerze, nochmal anzünden, dann Tastatur und reduced motion. Er schlägt fehl bei
+Wunsch-Kerze, nochmal anzünden, dann Tippen zwischen zwei Kerzen, Wischen mit dem Finger,
+Ziehen mit der Maus (1280×800), Tastatur und reduced motion. Er schlägt fehl bei
 Konsolenfehlern, CSP-Verletzungen oder externen Requests.
 
 ---
