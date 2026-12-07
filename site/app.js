@@ -339,9 +339,8 @@
   function greeting() {
     const h = new Date().getHours();
     const g = h >= 5 && h < 11 ? T('greeting_morning', 'Guten Morgen')
-      : h < 17 && h >= 11 ? T('greeting_day', 'Schönen Tag')
-        : h < 22 && h >= 17 ? T('greeting_evening', 'Schönen Abend')
-          : T('greeting_night', 'Gute Nacht');
+      : h >= 11 && h < 17 ? T('greeting_day', 'Schönen Tag')
+        : T('greeting_evening', 'Schönen Abend');
     greetingEl.textContent = `${g} ${T('greeting_suffix', '· für dich')}`;
   }
 

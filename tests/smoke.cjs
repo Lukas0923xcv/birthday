@@ -25,7 +25,6 @@ const GERMAN_TEXTS = {
   greeting_morning: 'Guten Morgen',
   greeting_day: 'Schönen Tag',
   greeting_evening: 'Schönen Abend',
-  greeting_night: 'Gute Nacht',
   greeting_suffix: '· für dich',
   status_start: 'Tippe auf jede Flamme',
   status_left_one: 'Noch 1 Kerze',
@@ -35,7 +34,7 @@ const GERMAN_TEXTS = {
   candle_out_aria: 'Kerze {nr} ist aus',
   envelope_to: 'Für {name}',
   letter_title: 'Alles Gute,',
-  letter_title_end: '!\u00a0🎉',
+  letter_title_end: '!',
   wish_done: 'Möge er in Erfüllung gehen.',
   wish_back: 'Zurück zum Brief',
   again: 'Nochmal anzünden'
@@ -185,7 +184,7 @@ async function finalChecks(page, problems, label) {
     });
     check(fonts === 5, `all 5 self-hosted fonts load (${fonts})`);
     const greet = (await page.textContent('#greeting')).trim();
-    const hellos = [TX.greeting_morning, TX.greeting_day, TX.greeting_evening, TX.greeting_night].map(reEsc).join('|');
+    const hellos = [TX.greeting_morning, TX.greeting_day, TX.greeting_evening].map(reEsc).join('|');
     check(new RegExp(`^(${hellos}) ${reEsc(TX.greeting_suffix)}$`).test(greet), `greeting "${greet}"`);
     const status0 = (await page.textContent('#status')).trim();
     check(status0 === TX.status_start, `status "${status0}"`);
