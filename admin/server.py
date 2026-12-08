@@ -100,6 +100,8 @@ MAX_ZIP = 25 * 1024 * 1024
 MAX_ZIP_FILES = 400
 MAX_ZIP_TOTAL = 60 * 1024 * 1024
 MAX_ZIP_MEMBER = 20 * 1024 * 1024
+MAX_BACKUP_FILES = 20000  # many designs of up to MAX_ZIP_FILES each
+MAX_BACKUP_META = 256 * 1024
 
 SESSION_IDLE = 2 * 3600
 SESSION_MAX = 12 * 3600
@@ -1009,6 +1011,14 @@ def make_tree_public(root):
             os.chmod(os.path.join(base, f), 0o644)
 
 
+def old_build(path, now):
+    """A .build-* folder older than any build can take (timeout 180 s) is a leftover."""
+    try:
+        return now - os.path.getmtime(path) > 600
+    except OSError:
+        return True
+
+
 def clean_previews(keep=None):
     if not os.path.isdir(PREVIEW_ROOT):
         return
@@ -1019,6 +1029,8 @@ def clean_previews(keep=None):
             old = now - os.path.getmtime(path) > PREVIEW_MAX_AGE
         except OSError:
             continue
+        if name.startswith(".build-") and not old_build(path, now):
+            continue                       # a preview being built right now
         if name != keep and (old or name.startswith(".") or not DESIGN_ID_RE.match(name)):
             shutil.rmtree(path, ignore_errors=True)
 
@@ -1332,12 +1344,22 @@ def load_visits():
             and v.get("e") in VISIT_EVENTS][-300:] if isinstance(data, list) else []
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A push goes to exactly the URL the admin entered: a redirect would
+    turn the POST into a GET to wherever the server points (even http://)."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+PUSH_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def push_notification(url, message):
     """ntfy-style push: POST the message as text. Returns (ok, detail)."""
     try:
         req = urllib.request.Request(url, data=message.encode("utf-8"), method="POST", headers={
             "Title": "Geburtstagsseite", "Tags": "tada", "Content-Type": "text/plain; charset=utf-8"})
-        with urllib.request.urlopen(req, timeout=8) as r:
+        with PUSH_OPENER.open(req, timeout=8) as r:
             return 200 <= r.status < 300, f"HTTP {r.status}"
     except Exception as exc:
         log(f"push to {urllib.parse.urlsplit(url).netloc} failed: {exc!r}")
@@ -1559,7 +1581,14 @@ def read_backup(data):
     rel path -> bytes, designs is id -> {path: bytes}. Raises DesignError."""
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
-        meta = json.loads(zf.read("backup.json"))
+        if len(zf.infolist()) > MAX_BACKUP_FILES:
+            raise DesignError(f"Das Backup hat mehr als {MAX_BACKUP_FILES} Dateien.")
+        # Read backup.json with a cap: a crafted zip could inflate it to gigabytes.
+        with zf.open("backup.json") as f:
+            raw = f.read(MAX_BACKUP_META + 1)
+        if len(raw) > MAX_BACKUP_META:
+            raise DesignError("backup.json im Backup ist zu gross.")
+        meta = json.loads(raw)
     except (zipfile.BadZipFile, KeyError, ValueError):
         raise DesignError("Das ist kein Backup der Geburtstagsseite (backup.json fehlt).")
     if not isinstance(meta, dict) or meta.get("app") != "birthday" or meta.get("format") != BACKUP_FORMAT:
@@ -2983,11 +3012,18 @@ class Handler(BaseHTTPRequestHandler):
             sess["flash"].append(("error", "Unerwarteter Fehler, nichts geändert.", repr(exc)))
             self.redirect()
 
+    def throttle_key(self):
+        """Failures are counted per IP. A known device (signed cookie) gets its
+        own counter, so others behind the same IP (Cloudflare edge, CGNAT)
+        can't lock the owner out."""
+        ip = self.client_ip()
+        return f"{ip}#known" if self.known_device() else ip
+
     def attempt(self, render):
         """Count a password/code attempt before checking it (so parallel
         guesses can't pass the limit). Returns the stamp for THROTTLE.success,
         or None after answering 429."""
-        wait, stamp = THROTTLE.attempt(self.client_ip(), trusted=self.known_device())
+        wait, stamp = THROTTLE.attempt(self.throttle_key(), trusted=self.known_device())
         if wait:
             self.send(HTTPStatus.TOO_MANY_REQUESTS,
                       render(f"Zu viele Fehlversuche. Bitte in {wait // 60 + 1} Minuten nochmal versuchen."))
@@ -3005,7 +3041,7 @@ class Handler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(norm_code(form.get("code")).encode(), norm_code(code).encode()):
             time.sleep(0.5)
             return self.send(HTTPStatus.FORBIDDEN, setup_page("Setup-Code stimmt nicht."))
-        THROTTLE.success(self.client_ip(), stamp)
+        THROTTLE.success(self.throttle_key(), stamp)
         err = password_problem(pw, pw2)
         if err:
             return self.send(HTTPStatus.BAD_REQUEST, setup_page(err))
@@ -3034,7 +3070,7 @@ class Handler(BaseHTTPRequestHandler):
             log(f"failed login from {self.client_ip()}")
             time.sleep(0.5)
             return self.send(HTTPStatus.FORBIDDEN, login_page("Falsches Passwort.", next_url=nxt))
-        THROTTLE.success(self.client_ip(), stamp)
+        THROTTLE.success(self.throttle_key(), stamp)
         old = self.token()
         if old:
             SESSIONS.drop(old)
@@ -3052,7 +3088,7 @@ class Handler(BaseHTTPRequestHandler):
         if not check_password(form.get("current")):
             sess["flash"].append(("error", "Aktuelles Passwort stimmt nicht.", ""))
             return self.redirect(tab_url("system"))
-        THROTTLE.success(self.client_ip(), stamp)
+        THROTTLE.success(self.throttle_key(), stamp)
         err = password_problem(form.get("password"), form.get("password2"))
         if err:
             sess["flash"].append(("error", err, ""))
@@ -3193,7 +3229,8 @@ class Handler(BaseHTTPRequestHandler):
                     over[t["id"]] = val
         data = json.dumps(over, ensure_ascii=False, indent=1) + "\n"
         if action == "preview":
-            ok, out = build_preview(did, overrides={"PAGE_LANG": lang}, texts=over)
+            with STATE_LOCK:
+                ok, out = build_preview(did, overrides={"PAGE_LANG": lang}, texts=over)
             if not ok:
                 return self.send(HTTPStatus.INTERNAL_SERVER_ERROR, preview_error_page(did, out))
             return self.redirect(f"/admin/preview/{did}/")
@@ -3210,29 +3247,30 @@ class Handler(BaseHTTPRequestHandler):
                     f"Seitentexte gespeichert ({len(over)} geändert).")
 
     def post_photos(self, sess, form):
-        items = load_photos()
-        for it in items:
-            cap = form.fields.get(f"cap_{it['id']}")
-            if cap is not None:
-                it["caption"] = clean_line(cap)[:100]
         action, _, pid = (form.get("action") or "save").partition(":")
-        idx = next((i for i, it in enumerate(items) if it["id"] == pid), None)
-        msg = "Bildunterschriften gespeichert."
-        if action in ("up", "down", "delete") and idx is None:
+        if action in ("up", "down", "delete") and not any(it["id"] == pid for it in load_photos()):
             sess["flash"].append(("error", "Foto nicht gefunden.", ""))
             return self.redirect()
-        if action == "up" and idx > 0:
-            items[idx - 1], items[idx] = items[idx], items[idx - 1]
-            msg = "Reihenfolge gespeichert."
-        elif action == "down" and idx < len(items) - 1:
-            items[idx + 1], items[idx] = items[idx], items[idx + 1]
-            msg = "Reihenfolge gespeichert."
-        elif action == "delete":
-            del items[idx]
-            msg = "Foto entfernt."
+        msg = {"up": "Reihenfolge gespeichert.", "down": "Reihenfolge gespeichert.",
+               "delete": "Foto entfernt."}.get(action, "Bildunterschriften gespeichert.")
         autoplay = "on" if form.get("PHOTO_AUTOPLAY") == "on" else "off"
 
         def mutate():
+            # Read the list again under STATE_LOCK: another request may have
+            # added photos since, and save_photos deletes unlisted files.
+            items = load_photos()
+            for it in items:
+                cap = form.fields.get(f"cap_{it['id']}")
+                if cap is not None:
+                    it["caption"] = clean_line(cap)[:100]
+            idx = next((i for i, it in enumerate(items) if it["id"] == pid), None)
+            if idx is not None:
+                if action == "up" and idx > 0:
+                    items[idx - 1], items[idx] = items[idx], items[idx - 1]
+                elif action == "down" and idx < len(items) - 1:
+                    items[idx + 1], items[idx] = items[idx], items[idx + 1]
+                elif action == "delete":
+                    del items[idx]
             save_photos(items)
             write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"PHOTO_AUTOPLAY": autoplay}))
         ok, out = change_and_publish(mutate, note=msg.rstrip("."))
@@ -3262,10 +3300,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.redirect()
 
         def mutate():
+            # Fresh list under STATE_LOCK (a parallel upload may have finished).
+            current = load_photos()
+            take = new[:max(0, MAX_PHOTOS - len(current))]
             os.makedirs(PHOTOS_DIR, exist_ok=True)
-            for pid, jpg, w, h in new:
+            for pid, jpg, w, h in take:
                 write_atomic(photo_file(pid), jpg)
-            save_photos(items + [{"id": pid, "caption": "", "w": w, "h": h} for pid, _, w, h in new])
+            save_photos(current + [{"id": pid, "caption": "", "w": w, "h": h} for pid, _, w, h in take])
         ok, out = change_and_publish(mutate, note=f"{len(new)} Foto(s) hinzugefügt")
         self.report(sess, ok, out, "Foto hinzugefügt." if len(new) == 1 else f"{len(new)} Fotos hinzugefügt.")
 

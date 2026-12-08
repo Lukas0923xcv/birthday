@@ -182,7 +182,8 @@ s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNA
 PERL
 
 # Python program that fills the page texts of designs with texts.json:
-#   __T_<ID>__ in index.html (HTML-escaped, "\n" -> <br>), __LANG__, and
+#   __T_<ID>__ in index.html (HTML-escaped, "\n" -> <br>; a space inside a
+#   tag's attributes or <title>, where <br> would show literally), __LANG__, and
 #   texts.js (window.BDAY_TEXTS) for the design's JavaScript.
 #   {name} / {from} in a text become HER_NAME / YOUR_NAME.
 read -r -d '' TEXTS_PY <<'PYTHON' || true
@@ -210,11 +211,20 @@ for t in spec.get("texts", []):
     if not isinstance(v, str) or not v.strip():
         v = t.get(lang) or t.get(langs[0]) or ""
     vals[tid] = re.sub(r"\{(name|from)\}", lambda m: her if m.group(1) == "name" else you, v)
-def esc(s):
-    return html.escape(s, quote=True).replace("__", "_&#95;").replace("\n", "<br>")
+def esc(s, inline=False):
+    s = html.escape(s, quote=True).replace("__", "_&#95;")
+    return re.sub(r"\s*\n\s*", " ", s) if inline else s.replace("\n", "<br>")
 with open(page_path, encoding="utf-8") as f:
     page = f.read()
-page = re.sub(r"__T_([A-Z0-9_]+)__", lambda m: esc(vals[m.group(1).lower()]) if m.group(1).lower() in vals else m.group(0), page)
+def in_attr_or_title(pos):
+    before = page[:pos]
+    in_tag = before.rfind("<") > before.rfind(">")
+    in_title = before.lower().rfind("<title") > before.lower().rfind("</title")
+    return in_tag or in_title
+def fill(m):
+    tid = m.group(1).lower()
+    return esc(vals[tid], in_attr_or_title(m.start())) if tid in vals else m.group(0)
+page = re.sub(r"__T_([A-Z0-9_]+)__", fill, page)
 page = page.replace("__LANG__", html.escape(lang))
 with open(page_path, "w", encoding="utf-8") as f:
     f.write(page)
@@ -518,8 +528,15 @@ deploy_site() {
   if [[ -d "$WEB_ROOT/$SECRET" ]] && mv -T --exchange "$staging" "$WEB_ROOT/$SECRET" 2>/dev/null; then
     rm -rf "$staging"                       # now holds the previous version
   else
-    rm -rf "$WEB_ROOT/$SECRET"
-    mv -T "$staging" "$WEB_ROOT/$SECRET"
+    # No RENAME_EXCHANGE (older coreutils, ZFS): move the live folder aside
+    # first, so the link is only missing between two renames and the old
+    # version comes back if the second one fails.
+    local previous="$WEB_ROOT/.previous-$$"
+    if [[ -d "$WEB_ROOT/$SECRET" ]]; then mv -T "$WEB_ROOT/$SECRET" "$previous"; fi
+    if ! mv -T "$staging" "$WEB_ROOT/$SECRET"; then
+      [[ -d "$previous" ]] && mv -T "$previous" "$WEB_ROOT/$SECRET"
+      die "Could not put the new site in place; the previous version is still live."
+    fi
   fi
   # Remove everything else (old secret paths after a new link, leftovers).
   find "$WEB_ROOT" -mindepth 1 -maxdepth 1 ! -name "$SECRET" -exec rm -rf {} +
@@ -717,6 +734,11 @@ print_admin_info() {
   printf '\n'
 }
 
+namespace_failure() {
+  [[ "$(systemctl show -p ExecMainStatus --value birthday-admin 2>/dev/null)" == "226" ]] && return 0
+  journalctl -u birthday-admin -n 30 --no-pager 2>/dev/null | grep -qiE 'NAMESPACE|mount namespacing'
+}
+
 admin_responds() {
   local code _
   for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -738,6 +760,12 @@ install_admin_service() {
     return 0
   fi
   log "Installing and starting birthday-admin.service"
+  # Try full sandboxing again on every install; the fallback below is only
+  # written when this container really can't do it.
+  if [[ -f "$compat" ]]; then
+    rm -f "$compat"
+    systemctl daemon-reload
+  fi
   sed "s#__REPO_DIR__#$REPO_DIR#g" "$REPO_DIR/deploy/systemd/birthday-admin.service" > "$unit.tmp"
   chmod 644 "$unit.tmp" && mv "$unit.tmp" "$unit"
   systemctl daemon-reload
@@ -747,8 +775,10 @@ install_admin_service() {
     log "Admin console running"
     return 0
   fi
-  # Some LXC setups cannot create the namespaces the sandboxing needs.
-  if [[ ! -f "$compat" ]]; then
+  # Some LXC setups cannot create the namespaces the sandboxing needs
+  # (exit status 226/NAMESPACE). Any other failure is a real error: keep the
+  # sandboxing and report it.
+  if namespace_failure; then
     warn "birthday-admin did not start with full sandboxing; retrying with a reduced set (LXC)"
     mkdir -p "$(dirname "$compat")"
     cat > "$compat" <<'UNIT'

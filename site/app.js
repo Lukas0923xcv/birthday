@@ -39,6 +39,7 @@
   const reducedMotion = () => motionQuery.matches;
 
   const cakeEl = document.getElementById('cake');
+  const stageEl = document.querySelector('.stage');
   const statusEl = document.getElementById('status');
   const againBtn = document.getElementById('again');
   const canvas = document.getElementById('confetti');
@@ -143,6 +144,8 @@
       hit.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') {
           ev.preventDefault();
+          // Focus moves on to the next candle; a held key must not blow that one out too.
+          if (ev.repeat) return;
           blowOut(candle, true);
         }
       });
@@ -354,7 +357,10 @@
 
   // ---------------------------------------------------------------- wish candle
 
+  let wishTimer = 0;
+
   function openWish() {
+    window.clearTimeout(wishTimer);
     wishEl.classList.remove('blown');
     wishCandle.classList.remove('out');
     wishCandle.disabled = false;
@@ -364,6 +370,8 @@
     wishEcho.classList.remove('rise');
     wishDone.hidden = true;
     wishEl.hidden = false;
+    // The letter stays underneath: keep Tab and screen readers out of it.
+    letterEl.inert = true;
     if (keyboardMode) wishInput.focus({ preventScroll: true });
   }
 
@@ -384,7 +392,7 @@
       void wishEcho.offsetWidth;
       wishEcho.classList.add('rise');
     }
-    later(() => {
+    wishTimer = later(() => {
       wishDone.hidden = false;
       if (keyboardMode) wishBack.focus({ preventScroll: true });
     }, reducedMotion() ? 0 : 1300);
@@ -392,7 +400,9 @@
 
   function closeWish() {
     if (wishEl.hidden) return;
+    window.clearTimeout(wishTimer);
     wishEl.hidden = true;
+    letterEl.inert = false;
     wishInput.value = '';
     wishEcho.textContent = '';
     if (keyboardMode) wishOpenBtn.focus({ preventScroll: true });
@@ -403,7 +413,7 @@
   function showEnvelope() {
     envScreen.classList.remove('open', 'leaving', 'show');
     envScreen.hidden = false;
-    envButton.removeAttribute('aria-hidden');
+    envButton.inert = false;
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         envScreen.classList.add('show');
@@ -415,7 +425,7 @@
   function openEnvelope() {
     if (envScreen.classList.contains('open')) return;
     envScreen.classList.add('open');
-    envButton.setAttribute('aria-hidden', 'true');
+    envButton.inert = true;
     const quick = reducedMotion();
     later(() => {
       showLetter();
@@ -425,6 +435,7 @@
   }
 
   function showLetter() {
+    stageEl.inert = true;
     letterEl.hidden = false;
     letterEl.scrollTop = 0;
     letterEl.classList.remove('open');
@@ -471,6 +482,8 @@
 
   function hideOverlays() {
     wishEl.hidden = true;
+    letterEl.inert = false;
+    stageEl.inert = false;
     togglePs(false);
     envScreen.hidden = true;
     envScreen.classList.remove('show', 'open', 'leaving');

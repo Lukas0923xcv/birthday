@@ -164,8 +164,23 @@
     };
     show(false);
 
+    // Browsers only allow sound after a tap or key press: start with the
+    // first one anywhere on the page (unless it was switched off before).
+    const first = (e) => {
+      if (btn.contains(e.target)) return;
+      stopWaiting();
+      play();
+    };
+    const stopWaiting = () => {
+      document.removeEventListener('click', first, true);
+      document.removeEventListener('keydown', first, true);
+    };
+
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      // The button decides from now on; a later tap elsewhere must not
+      // switch the music back on.
+      stopWaiting();
       if (audio.paused) {
         store('bday-music', 'on');
         play();
@@ -176,15 +191,7 @@
       }
     });
 
-    // Browsers only allow sound after a tap or key press: start with the
-    // first one anywhere on the page (unless it was switched off before).
     if (store('bday-music') !== 'off') {
-      const first = (e) => {
-        if (btn.contains(e.target)) return;
-        document.removeEventListener('click', first, true);
-        document.removeEventListener('keydown', first, true);
-        play();
-      };
       document.addEventListener('click', first, true);
       document.addEventListener('keydown', first, true);
     }

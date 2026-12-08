@@ -292,6 +292,16 @@ def run(base, state, web, preview):
     st, _, _ = c.post("/admin/photos", {"csrf": csrf, "action": f"delete:{ids[0]}"})
     idx = open(os.path.join(web, secret, "index.html"), encoding="utf-8").read()
     check('class="photo"' not in idx, "last photo removed")
+    # Two tabs uploading at the same time: neither upload may drop the other's photos.
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        list(pool.map(lambda i: c.post("/admin/photos/add", {"csrf": csrf}, {"file": (f"p{i}.png", png)}), range(3)))
+    photos = json.load(open(os.path.join(state, "photos", "photos.json")))["items"]
+    check(len(photos) == 3 and all(os.path.exists(os.path.join(state, "photos", p["id"] + ".jpg")) for p in photos),
+          f"parallel uploads keep each other's photos ({len(photos)} of 3)")
+    for p in photos:
+        c.post("/admin/photos", {"csrf": csrf, "action": f"delete:{p['id']}"})
+    check(json.load(open(os.path.join(state, "photos", "photos.json")))["items"] == [], "parallel test photos removed again")
 
     print("Designs:")
     st, h, data = c.get("/admin/design/download/default.zip")
@@ -753,6 +763,10 @@ def run(base, state, web, preview):
     c.post("/admin/backup/restore", {"csrf": csrf}, {"file": ("x.zip", bad)})
     _, html = c.dashboard()
     check(any("backup.json" in t for k, t in c.flashes(html) if k == "error"), "zip without backup.json rejected")
+    bomb = make_zip({"backup.json": json.dumps({"app": "birthday", "format": 1}) + " " * (2 * 1024 * 1024)})
+    c.post("/admin/backup/restore", {"csrf": csrf}, {"file": ("bomb.zip", bomb)})
+    _, html = c.dashboard()
+    check(any("zu gross" in t for k, t in c.flashes(html) if k == "error"), "oversized backup.json rejected before parsing")
     evil = make_zip({"backup.json": json.dumps({"app": "birthday", "format": 1}), "site.env": open(env_path).read(),
                      "../../etc/x": "no", "admin/auth.json": "{}", "designs/default/index.html": "x"})
     c.post("/admin/backup/restore", {"csrf": csrf}, {"file": ("evil.zip", evil)})
@@ -824,6 +838,8 @@ def run(base, state, web, preview):
     check(st == 429, "even the right password is refused while throttled")
     st, _, _ = Client(base).post("/admin/login", {"password": "neues-passwort"}, headers={"X-Real-IP": "198.51.100.7"})
     check(st == 303, "other IPs can still log in")
+    st, _, _ = third.post("/admin/login", {"password": "neues-passwort"}, headers={"X-Real-IP": "203.0.113.9"})
+    check(st == 303, "a known device behind the throttled IP (Cloudflare, CGNAT) can still log in")
 
     st, _, _ = c.post("/admin/logout", {"csrf": csrf})
     _, html = c.dashboard_all()

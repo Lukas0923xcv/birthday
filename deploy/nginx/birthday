@@ -63,6 +63,7 @@ server {
     }
     location ^~ /admin/ {
         limit_req zone=birthday_admin burst=80 nodelay;
+        limit_req zone=birthday_login burst=10 nodelay;
         client_max_body_size 30m;
         client_body_timeout 120s;
         expires off;

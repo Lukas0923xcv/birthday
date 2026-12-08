@@ -118,6 +118,16 @@
     return true;
   }
 
+  // Logging out on purpose: drafts are not kept for the next person at this
+  // computer (localStorage is shared with the live page's origin).
+  document.querySelectorAll('form[action="/admin/logout"]').forEach((f) => {
+    f.addEventListener('submit', () => {
+      try {
+        Object.keys(window.localStorage).filter((k) => k.startsWith('bday-draft:')).forEach((k) => store.del(k));
+      } catch (e) { /* ignore */ }
+    });
+  });
+
   document.querySelectorAll('form[data-draft]').forEach((form) => {
     const key = `bday-draft:${form.dataset.draft}`;
     const saved = store.get(key);

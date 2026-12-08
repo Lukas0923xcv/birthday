@@ -331,7 +331,13 @@ Läuft die Domain über Cloudflare (orange Wolke):
 - **Besucher-IP:** NPM sieht dann die Adressen von Cloudflare, nicht die der Besucher.
   Länder-Sperren (GeoIP) deshalb in Cloudflare machen (WAF-Regel nach Land), nicht in der
   Firewall dahinter. Auch die Sperre nach 5 Fehlversuchen zählt dann pro Cloudflare-Knoten;
-  wer das genauer will, lässt NPM die echte IP aus `CF-Connecting-IP` übernehmen.
+  wer das genauer will, lässt NPM die echte IP aus `CF-Connecting-IP` übernehmen. Deine
+  Geräte, auf denen du dich schon einmal angemeldet hast, haben einen eigenen Zähler und werden
+  davon nicht ausgesperrt.
+- **Neuer geheimer Link:** Fotos, Skripte und Bilder darf Cloudflare 5 Minuten lang cachen.
+  Ist ein Link in falsche Hände geraten, nach dem neuen Link in Cloudflare unter *Caching →
+  Configuration* „Purge Everything“ wählen, sonst bleiben die Fotos unter dem alten Pfad
+  noch kurz abrufbar.
 - **Link-Vorschauen:** Dienste wie WhatsApp holen `og.png` von Servern im Ausland. Blockierst
   du Länder, bleibt die Vorschau leer; der Link funktioniert trotzdem.
 
