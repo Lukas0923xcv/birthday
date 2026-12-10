@@ -5,8 +5,8 @@ einen geheimen Link und sieht eine Torte mit Kerzen, die es antippt oder mit ein
 Torte auspustet. Nach der letzten Kerze
 gibt es Konfetti, ein versiegelter Umschlag „Für …“ kommt herein, und darin wartet dein
 Brief: Gruss, Nachricht, auf Wunsch ein langer Brief, Fotos, deine handgeschriebene
-Unterschrift und ein P.S. zum Aufklappen. Am Ende gibt es noch eine Kerze für den eigenen
-Wunsch.
+Unterschrift und ein P.S. zum Aufklappen. Auf Wunsch gibt es am Ende noch eine Kerze für den
+eigenen Wunsch (standardmässig aus).
 
 Dazu gehört alles, um die Seite selbst zu betreiben: ein Installationsskript für einen
 Debian-13-Container (z. B. Proxmox-LXC) hinter Nginx Proxy Manager und eine
@@ -179,7 +179,8 @@ und unter „Details“ steht, woran es lag.
   usw. Ein leeres Feld heisst Standardtext (grau angezeigt). `{name}` wird zum Namen des Geburtstagskinds,
   `{from}` zu deinem. Die **Sprache** stellt alle Standardtexte auf Deutsch oder Englisch um.
   Die kleinen Zeilen über den Überschriften (Begrüssung, „Zum Geburtstag“, „Ein Wunsch“) sind
-  aus; ein Häkchen im selben Formular schaltet sie ein.
+  aus; ein Häkchen im selben Formular schaltet sie ein. Genauso die **Wunsch-Kerze** nach dem
+  Brief: standardmässig aus, dann endet der Brief mit „Nochmal anzünden“.
   Jedes Design hat seine eigenen Texte. Mit *Vorschau* siehst du die Änderung, bevor sie live geht.
 
 ### Fotos, Unterschrift, Musik
@@ -295,6 +296,7 @@ Ausser `NPM_IP` lässt sich alles in der Konsole ändern.
 | `REVEAL_AT`, `REVEAL_TEXT`, `TIMEZONE` | Countdown, z. B. `2026-12-24T00:00+01:00` |
 | `MUSIC`, `PHOTO_AUTOPLAY` | `on`/`off` |
 | `KICKERS` | kleine Zeilen über den Überschriften (Begrüssung, „Zum Geburtstag“, „Ein Wunsch“), `on`/`off`, Standard `off` |
+| `WISH` | Wunsch-Kerze nach dem Brief (Knopf „Wünsch dir etwas“), `on`/`off`, Standard `off` |
 | `NOTIFY`, `NOTIFY_URL` | Besuche erfassen (`on`/`off`), optionale ntfy-Adresse |
 
 Wer lieber im Terminal arbeitet: `nano /var/lib/birthday/site.env`, dann

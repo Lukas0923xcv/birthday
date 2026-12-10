@@ -675,6 +675,12 @@ body::before {
 
 /* ---------- Wish candle ---------- */
 
+/* Off unless WISH=on: then the letter ends with "Nochmal anzünden". */
+[data-wish="off"] .wish-open,
+[data-wish="off"] .wish {
+  display: none !important;
+}
+
 .wish {
   position: fixed;
   inset: 0 0 auto 0;
