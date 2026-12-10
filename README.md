@@ -5,8 +5,8 @@ einen geheimen Link und sieht eine Torte mit Kerzen, die es antippt oder mit ein
 Torte auspustet. Nach der letzten Kerze
 gibt es Konfetti, ein versiegelter Umschlag „Für …“ kommt herein, und darin wartet dein
 Brief: Gruss, Nachricht, auf Wunsch ein langer Brief, Fotos, deine handgeschriebene
-Unterschrift und ein P.S. zum Aufklappen. Auf Wunsch gibt es am Ende noch eine Kerze für den
-eigenen Wunsch (standardmässig aus).
+Unterschrift und ein P.S. zum Aufklappen. Wer will, schaltet in der Konsole am Ende noch eine
+Kerze für den eigenen Wunsch dazu.
 
 Dazu gehört alles, um die Seite selbst zu betreiben: ein Installationsskript für einen
 Debian-13-Container (z. B. Proxmox-LXC) hinter Nginx Proxy Manager und eine
@@ -21,14 +21,16 @@ Die Link-Vorschau stammt aus WhatsApp; Name und Domain sind unkenntlich gemacht.
 
 | Link im Chat | Torte | Ein paar Kerzen aus | Umschlag |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screens/0-link-vorschau.png" width="200" alt="WhatsApp-Vorschau: Torte, Titel Für …, Text Etwas für dich."> | <img src="docs/screens/1-torte.png" width="200" alt="Torte mit neun brennenden Kerzen, darüber Schönen Abend · für dich"> | <img src="docs/screens/2-kerzen-aus.png" width="200" alt="Torte mit fünf gelöschten Kerzen, Noch 4 Kerzen"> | <img src="docs/screens/3-umschlag.png" width="200" alt="Versiegelter Umschlag Für Alex"> |
+| <img src="docs/screens/0-link-vorschau.png" width="200" alt="WhatsApp-Vorschau: Torte, Titel Für …, Text Etwas für dich."> | <img src="docs/screens/1-torte.png" width="200" alt="Torte mit neun brennenden Kerzen, darüber Wünsch dir etwas."> | <img src="docs/screens/2-kerzen-aus.png" width="200" alt="Torte mit fünf gelöschten Kerzen, Noch 4 Kerzen"> | <img src="docs/screens/3-umschlag.png" width="200" alt="Versiegelter Umschlag Für Alex"> |
 
-| Brief | Wunsch-Kerze | Nach dem Antippen |
+| Brief | Wunsch-Kerze (optional) | Nach dem Antippen |
 |:---:|:---:|:---:|
-| <img src="docs/screens/4-brief.png" width="200" alt="Brief: Alles Gute, Alex!, Nachricht, Brieftext, Unterschrift"> | <img src="docs/screens/5-wunsch.png" width="200" alt="Was wünschst du dir? Eingabefeld und brennende Kerze"> | <img src="docs/screens/6-wunsch-aus.png" width="200" alt="Gelöschte Kerze, Möge er in Erfüllung gehen."> |
+| <img src="docs/screens/4-brief.png" width="200" alt="Brief: Alles Gute, Alex!, Nachricht, Brieftext, Unterschrift, Nochmal anzünden"> | <img src="docs/screens/5-wunsch.png" width="200" alt="Was wünschst du dir? Eingabefeld und brennende Kerze"> | <img src="docs/screens/6-wunsch-aus.png" width="200" alt="Gelöschte Kerze, Möge er in Erfüllung gehen."> |
 
-Die Screenshots zeigen die kleinen Zeilen über den Überschriften, z. B. die Begrüssung nach Uhrzeit
-(hier: Abend). Sie sind standardmässig aus und lassen sich unter *Texte → Seitentexte* einschalten.
+So sieht die Seite mit den Standardeinstellungen aus. Zwei Dinge sind aus und lassen sich unter
+*Texte → Seitentexte* einschalten: die **Wunsch-Kerze** nach dem Brief (dann steht unter dem Brief
+zusätzlich „Wünsch dir etwas“) und die **kleinen Zeilen über den Überschriften**, z. B. eine
+Begrüssung nach Tageszeit über der Torte.
 
 **Das Wichtigste in Kürze**
 
@@ -159,7 +161,7 @@ und **Öffnen**. Darunter sieben Bereiche:
 | Bereich | Was du dort machst |
 |---|---|
 | **Übersicht** | alles auf einen Blick (Design, Torte, Brief, Fotos, Musik, Countdown, Besuche), letzte Besuche und letzte Änderungen |
-| **Texte** | Namen, Kerzenzahl, kurze Nachricht, langer Brief, P.S.; dazu **jeder Text der Seite** und die Sprache (Deutsch/Englisch) |
+| **Texte** | Namen, Kerzenzahl, kurze Nachricht, langer Brief, P.S.; dazu **jeder Text der Seite**, die Sprache (Deutsch/Englisch), Wunsch-Kerze und Zeilen über den Überschriften an/aus |
 | **Fotos & Musik** | bis zu 12 Fotos mit Bildunterschrift und Reihenfolge, Unterschrift, Hintergrundmusik |
 | **Torte** | Tortenform, Farbpalette, Deko an/aus, eigene Farben, Galerie aller Kombinationen, **Torten-Editor** |
 | **Design** | Designs ansehen und aktivieren, eigene als Zip hochladen |
@@ -175,13 +177,17 @@ und unter „Details“ steht, woran es lag.
   sichert der Browser laufend als Entwurf. Läuft die Sitzung ab oder schliesst du den Tab
   versehentlich, bietet die Konsole den Text beim nächsten Öffnen wieder an.
 - **Seitentexte:** Jeder Satz der Seite lässt sich ändern: Titel und Link-Vorschau, die
-  Begrüssung je nach Tageszeit (Gerätezeit: 5–11 Uhr Morgen, 11–17 Uhr Tag, sonst Abend), die Hinweise unter der Torte, der Umschlag, die Wunsch-Kerze
-  usw. Ein leeres Feld heisst Standardtext (grau angezeigt). `{name}` wird zum Namen des Geburtstagskinds,
-  `{from}` zu deinem. Die **Sprache** stellt alle Standardtexte auf Deutsch oder Englisch um.
-  Die kleinen Zeilen über den Überschriften (Begrüssung, „Zum Geburtstag“, „Ein Wunsch“) sind
-  aus; ein Häkchen im selben Formular schaltet sie ein. Genauso die **Wunsch-Kerze** nach dem
-  Brief: standardmässig aus, dann endet der Brief mit „Nochmal anzünden“.
-  Jedes Design hat seine eigenen Texte. Mit *Vorschau* siehst du die Änderung, bevor sie live geht.
+  Hinweise unter der Torte, der Umschlag, der Brief, die Wunsch-Kerze usw. Ein leeres Feld heisst
+  Standardtext (grau angezeigt). `{name}` wird zum Namen des Geburtstagskinds, `{from}` zu deinem.
+  Die **Sprache** stellt alle Standardtexte auf Deutsch oder Englisch um. Jedes Design hat seine
+  eigenen Texte. Mit *Vorschau* siehst du die Änderung, bevor sie live geht.
+- **Ein- und ausschalten** (im selben Formular, beides standardmässig aus):
+  - *Wunsch-Kerze nach dem Brief:* Unter dem Brief erscheint „Wünsch dir etwas“. Das
+    Geburtstagskind tippt einen Wunsch und pustet eine letzte Kerze aus; der Wunsch wird nirgends
+    hingeschickt. Ausgeschaltet endet der Brief mit „Nochmal anzünden“.
+  - *Kleine Zeilen über den Überschriften:* die Begrüssung über der Torte (je nach Gerätezeit:
+    5–11 Uhr Morgen, 11–17 Uhr Tag, sonst Abend), „Zum Geburtstag“ über dem Brief und „Ein
+    Wunsch“ über der Wunsch-Kerze.
 
 ### Fotos, Unterschrift, Musik
 
@@ -226,8 +232,8 @@ testweise gebaut. Wie so ein Zip aufgebaut sein muss, steht in [DESIGNS.md](DESI
 - **Countdown:** Bis zum gewählten Zeitpunkt (mit Zeitzone) zeigt die Seite nur eine Karte mit
   Tagen, Stunden, Minuten und Sekunden. Danach öffnet sie sich von selbst. Das ist eine
   Überraschung, kein Schloss: Wer den Quelltext liest, findet den Inhalt trotzdem.
-- **Besuche:** Zeigt dir, wann die Seite geöffnet wurde, wann der Brief aufging und wann
-  die Wunsch-Kerze angezündet wurde. Gespeichert werden nur Zeit, Ereignis und Gerätetyp
+- **Besuche:** Zeigt dir, wann die Seite geöffnet wurde, wann der Brief aufging und (falls
+  eingeschaltet) wann die Wunsch-Kerze angezündet wurde. Gespeichert werden nur Zeit, Ereignis und Gerätetyp
   (iPhone, Android, …), keine IP-Adressen. Deine eigenen Besuche aus einem Browser, mit dem
   du in der Konsole angemeldet warst, zählen nicht. Standardmässig aus.
 - **Push aufs Handy (optional):** Mit der kostenlosen App [ntfy](https://ntfy.sh) bekommst du
@@ -355,6 +361,31 @@ Das schadet nie: Es übernimmt neue nginx-Einstellungen, baut die Seite neu und 
 Konsole mit dem neuen Code. Deine Inhalte bleiben, wie sie sind. Gibt es das aktive
 Design nicht mehr, nimmt die Seite wieder „Klassisch“; die Konsole sagt Bescheid.
 
+### Automatisch aktualisieren (optional)
+
+Wer Änderungen am Repo nicht jedes Mal von Hand holen will, legt im Container einen Cronjob an.
+Er schaut alle 10 Minuten auf GitHub nach und führt `install.sh` nur aus, wenn es einen neuen
+Commit gibt:
+
+```bash
+apt-get install -y cron && systemctl enable --now cron
+cat > /etc/cron.d/birthday-autoupdate <<'EOF'
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+DEBIAN_FRONTEND=noninteractive
+*/10 * * * * root cd /opt/birthday && git fetch -q origin && [ "$(git rev-parse HEAD)" != "$(git rev-parse @{u})" ] && git pull -q --ff-only && ./scripts/install.sh >> /var/log/birthday-autoupdate.log 2>&1
+EOF
+chmod 644 /etc/cron.d/birthday-autoupdate
+```
+
+- Ein Merge auf den Hauptbranch ist damit spätestens 10 Minuten später live, dazu etwa eine
+  Minute für `install.sh`. Andere Branches und offene Pull Requests bleiben unberührt.
+- `--ff-only`: Wurde in `/opt/birthday` von Hand etwas geändert, überspringt der Job das Update,
+  statt etwas zu überschreiben.
+- Was passiert ist, steht in `/var/log/birthday-autoupdate.log` (nur bei echten Updates).
+- Alles, was auf dem Hauptbranch landet, läuft damit automatisch als root im Container. Das
+  GitHub-Konto deshalb mit 2FA schützen.
+- Abschalten: `rm /etc/cron.d/birthday-autoupdate`
+
 ### Backup
 
 Am einfachsten in der Konsole (*System → Backup herunterladen*). Im Terminal geht es so
@@ -401,7 +432,8 @@ Danach den Proxy Host in NPM löschen. Oder gleich den ganzen Container entsorge
 - [ ] Mit dem Finger seitlich über die Torte wischen: alle Kerzen auf dem Weg gehen aus; senkrecht scrollen löscht keine
 - [ ] Letzte Kerze: Konfetti, dann kommt der Umschlag „Für …“
 - [ ] Umschlag öffnen: Brief mit Nachricht, Brieftext, Foto(s), Unterschrift; „P.S.“ klappt auf
-- [ ] Wunsch-Kerze: Wunsch tippen, auf die Flamme tippen, „Zurück zum Brief“; „Nochmal anzünden“ setzt alles zurück
+- [ ] „Nochmal anzünden“ setzt alles zurück
+- [ ] Falls eingeschaltet: Wunsch-Kerze öffnen, Wunsch tippen, auf die Flamme tippen, „Zurück zum Brief“
 - [ ] Mit Countdown: Karte mit der Zeit bis zum Geburtstag; nach Ablauf öffnet sich die Seite
 - [ ] Mit Musik: startet nach dem ersten Antippen, der Knopf unten rechts schaltet sie aus
 - [ ] Link in einem Chat schicken: Vorschau mit Bild, Titel „Für <Name>“, Text „Etwas für dich.“
@@ -425,7 +457,7 @@ node tests/smoke.cjs "http://127.0.0.1/<SECRET>/" # die Seite im Headless-Browse
 ```
 
 `smoke.cjs` spielt die Seite mit 390×844 (Touch) durch: alle Kerzen, Umschlag, Brief, P.S.,
-Wunsch-Kerze, nochmal anzünden, dann Tippen zwischen zwei Kerzen, Wischen mit dem Finger,
+Wunsch-Kerze (falls eingeschaltet), nochmal anzünden, dann Tippen zwischen zwei Kerzen, Wischen mit dem Finger,
 Ziehen mit der Maus (1280×800), Tastatur und reduced motion. Er schlägt fehl bei
 Konsolenfehlern, CSP-Verletzungen oder externen Requests.
 
@@ -445,6 +477,7 @@ Konsolenfehlern, CSP-Verletzungen oder externen Requests.
 | **„Config not found“ nach Neuinstallation** | Alte Symlinks: `rm -f /opt/birthday/site.env /opt/birthday/letter.txt`, dann den Einzeiler nochmal. |
 | **Umlaute kaputt** | Datei war nicht als UTF-8 gespeichert. Die Konsole liest sie trotzdem und zeigt einen Hinweis; einmal speichern repariert sie. |
 | **Änderung erscheint nicht** | In der Konsole nach einer roten Meldung schauen („Details“). Die Seite lädt neue Versionen sofort, notfalls neu laden. |
+| **Automatisches Update kommt nicht** | `cat /etc/cron.d/birthday-autoupdate` (drei Zeilen?), `systemctl status cron`, Log in `/var/log/birthday-autoupdate.log`. Lokale Änderungen in `/opt/birthday` blockieren `--ff-only`: `git -C /opt/birthday status`. |
 | **Push-Nachricht kommt nicht** | *Test-Nachricht senden* in *Extras*; der Container braucht ausgehendes HTTPS zu ntfy.sh. |
 | **Design wird abgelehnt** | Die Meldung nennt den Grund; Regeln in [DESIGNS.md](DESIGNS.md). |
 
