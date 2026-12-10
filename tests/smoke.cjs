@@ -233,27 +233,31 @@ async function finalChecks(page, problems, label) {
         } else {
           console.log('       (no PS set: P.S. hidden)');
         }
-        // wish candle
-        await page.locator('#wish-open').scrollIntoViewIfNeeded();
-        await page.locator('#wish-open').tap();
-        check(await page.locator('#wish').isVisible(), 'wish screen opens');
-        await page.locator('#wish-input').tap();
-        await page.keyboard.type('Einmal Polarlichter sehen'); // like typing on the phone keyboard
-        await page.keyboard.press('Enter');
-        check(!(await page.locator('#wish-candle').evaluate((b) => b.classList.contains('out'))), 'Enter in the wish field does not blow out the candle');
-        check(await page.evaluate(() => document.activeElement.id !== 'wish-input'), 'Enter closes the keyboard (field loses focus)');
-        await page.waitForTimeout(400);
-        await page.screenshot({ path: path.join(OUT, 'wish.png') });
-        await page.locator('#wish-candle').tap();
-        check(await page.locator('#wish-candle').evaluate((b) => b.classList.contains('out')), 'wish candle blown out');
-        await page.waitForTimeout(700);
-        await page.screenshot({ path: path.join(OUT, 'wish-rise.png') });
-        await page.waitForSelector('#wish-done', { state: 'visible', timeout: 3000 });
-        const done = (await page.textContent('#wish-done')).trim();
-        check(done === TX.wish_done, `wish: "${done}"`);
-        check(await page.evaluate(() => document.activeElement.id !== 'wish-back'), `no focus frame on "${TX.wish_back}" after typing a wish`);
-        await page.locator('#wish-back').tap();
-        check(await page.locator('#wish').isHidden() && await page.locator('#letter').isVisible(), 'back to the letter');
+        // wish candle (only with WISH=on)
+        if ((await page.getAttribute('html', 'data-wish')) === 'off') {
+          check(await page.locator('#wish-open').isHidden(), 'wish candle off: no button under the letter');
+        } else {
+          await page.locator('#wish-open').scrollIntoViewIfNeeded();
+          await page.locator('#wish-open').tap();
+          check(await page.locator('#wish').isVisible(), 'wish screen opens');
+          await page.locator('#wish-input').tap();
+          await page.keyboard.type('Einmal Polarlichter sehen'); // like typing on the phone keyboard
+          await page.keyboard.press('Enter');
+          check(!(await page.locator('#wish-candle').evaluate((b) => b.classList.contains('out'))), 'Enter in the wish field does not blow out the candle');
+          check(await page.evaluate(() => document.activeElement.id !== 'wish-input'), 'Enter closes the keyboard (field loses focus)');
+          await page.waitForTimeout(400);
+          await page.screenshot({ path: path.join(OUT, 'wish.png') });
+          await page.locator('#wish-candle').tap();
+          check(await page.locator('#wish-candle').evaluate((b) => b.classList.contains('out')), 'wish candle blown out');
+          await page.waitForTimeout(700);
+          await page.screenshot({ path: path.join(OUT, 'wish-rise.png') });
+          await page.waitForSelector('#wish-done', { state: 'visible', timeout: 3000 });
+          const done = (await page.textContent('#wish-done')).trim();
+          check(done === TX.wish_done, `wish: "${done}"`);
+          check(await page.evaluate(() => document.activeElement.id !== 'wish-back'), `no focus frame on "${TX.wish_back}" after typing a wish`);
+          await page.locator('#wish-back').tap();
+          check(await page.locator('#wish').isHidden() && await page.locator('#letter').isVisible(), 'back to the letter');
+        }
       }
       await page.waitForSelector('#confetti', { state: 'hidden', timeout: 5000 });
       await page.locator('#again').tap();

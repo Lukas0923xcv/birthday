@@ -120,6 +120,7 @@ Alle Werte sind HTML-escaped, du musst nichts selbst escapen.
 | `__PALETTE_SCOPE__` | `page` (ganze Seite) oder `cake` (nur Torte) | z. B. `<html data-scope="__PALETTE_SCOPE__">` |
 | `__HIDE_DECOR__` | ausgeschaltete Deko, z. B. `flowers,confetti` (sonst leer) | z. B. `<html data-hide="__HIDE_DECOR__">` |
 | `__CUSTOM_COLORS__` | eigene Farben, z. B. `top=#1d3557;bg=#fde2e4` (sonst leer) | z. B. `<html data-colors="__CUSTOM_COLORS__">` |
+| `__WISH__` | `on` oder `off`: Wunsch-Kerze nach dem Brief anbieten (Admin → *Seitentexte*, Standard `off`) | z. B. `<html data-wish="__WISH__">` |
 | `__KICKERS__` | `on` oder `off`: kleine Zeilen über den Überschriften zeigen (Admin → *Seitentexte*, Standard `off`) | z. B. `<html data-kickers="__KICKERS__">` |
 
 Designs mit `options.json` bekommen ausserdem `custom.js`: `window.BDAY_CUSTOM = {…};` mit der im
