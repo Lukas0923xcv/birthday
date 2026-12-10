@@ -44,7 +44,7 @@ load_config() {
   fi
   HER_NAME="" YOUR_NAME="" MESSAGE="" CANDLES="" DOMAIN="" PS="" SECRET="" PHOTO_CAPTION="" NPM_IP="" DESIGN=""
   CAKE_STYLE="" PALETTE="" PALETTE_SCOPE="" HIDE_DECOR="" CUSTOM_COLORS="" CAKE_CUSTOM="" PAGE_LANG=""
-  REVEAL_AT="" REVEAL_TEXT="" MUSIC="" NOTIFY="" NOTIFY_URL="" PHOTO_AUTOPLAY="" TIMEZONE=""
+  REVEAL_AT="" REVEAL_TEXT="" MUSIC="" NOTIFY="" NOTIFY_URL="" PHOTO_AUTOPLAY="" TIMEZONE="" KICKERS=""
   local line key val n=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
@@ -59,7 +59,7 @@ load_config() {
       val="${val:1:${#val}-2}"
     fi
     case "$key" in
-      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN|CAKE_STYLE|PALETTE|PALETTE_SCOPE|HIDE_DECOR|CUSTOM_COLORS|CAKE_CUSTOM|PAGE_LANG|REVEAL_AT|REVEAL_TEXT|MUSIC|NOTIFY|NOTIFY_URL|PHOTO_AUTOPLAY|TIMEZONE) printf -v "$key" '%s' "$val" ;;
+      HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|PS|SECRET|PHOTO_CAPTION|NPM_IP|DESIGN|CAKE_STYLE|PALETTE|PALETTE_SCOPE|HIDE_DECOR|CUSTOM_COLORS|CAKE_CUSTOM|PAGE_LANG|REVEAL_AT|REVEAL_TEXT|MUSIC|NOTIFY|NOTIFY_URL|PHOTO_AUTOPLAY|TIMEZONE|KICKERS) printf -v "$key" '%s' "$val" ;;
       *) warn "$SITE_ENV:$n: unknown key $key (ignored)" ;;
     esac
   done < "$SITE_ENV"
@@ -103,8 +103,10 @@ load_config() {
   [[ "$REVEAL_AT" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?([+-][0-9]{2}:[0-9]{2}|Z))?$ ]] \
     || die "REVEAL_AT must look like 2026-12-24T00:00+01:00 or be empty (got '$REVEAL_AT')"
   MUSIC="${MUSIC:-on}" NOTIFY="${NOTIFY:-off}" PHOTO_AUTOPLAY="${PHOTO_AUTOPLAY:-off}"
+  # Small uppercase lines above the headings ("Zum Geburtstag"); off unless switched on.
+  KICKERS="${KICKERS:-off}"
   local k
-  for k in MUSIC NOTIFY PHOTO_AUTOPLAY; do
+  for k in MUSIC NOTIFY PHOTO_AUTOPLAY KICKERS; do
     [[ "${!k}" == on || "${!k}" == off ]] || die "$k must be 'on' or 'off' (got '${!k}')"
   done
   [[ -z "$NOTIFY_URL" || "$NOTIFY_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$ ]] \
@@ -157,7 +159,7 @@ sub esc {
   return $s;
 }
 BEGIN {
-  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION PS SECRET PHOTO_CAPTION CAKE_STYLE PALETTE PALETTE_SCOPE HIDE_DECOR CUSTOM_COLORS);
+  %v = map { $_ => esc($ENV{"B_$_"} // '') } qw(HER_NAME YOUR_NAME MESSAGE CANDLES DOMAIN VERSION PS SECRET PHOTO_CAPTION CAKE_STYLE PALETTE PALETTE_SCOPE HIDE_DECOR CUSTOM_COLORS KICKERS);
   $v{MESSAGE} =~ s/\\n/<br>/g;   # a literal \n in site.env becomes a line break
   $v{PS} =~ s/\\n/<br>/g;
   $v{PS_HIDDEN} = length($v{PS}) ? '' : ' hidden';
@@ -178,7 +180,7 @@ BEGIN {
   my @paras = grep { length } map { my $p = $_; $p =~ s/^\s+|\s+$//g; $p } split /\n[ \t]*\n/, $l;
   $v{LETTER} = join "\n        ", map { my $p = esc($_); $p =~ s/\n/<br>/g; "<p>$p</p>" } @paras;
 }
-s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|HIDE_DECOR|CUSTOM_COLORS|PHOTO)__/$v{$1}/g;
+s/__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|HIDE_DECOR|CUSTOM_COLORS|KICKERS|PHOTO)__/$v{$1}/g;
 PERL
 
 # Python program that fills the page texts of designs with texts.json:
@@ -398,7 +400,7 @@ build_site() {
   local hash
   hash="$(
     { (cd "$SITE_SRC" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r cat)
-      printf '%s\0' "$DESIGN" "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN" "$PS" "$CAKE_STYLE" "$PALETTE" "$PALETTE_SCOPE" "$HIDE_DECOR" "$CUSTOM_COLORS"
+      printf '%s\0' "$DESIGN" "$HER_NAME" "$YOUR_NAME" "$MESSAGE" "$CANDLES" "$DOMAIN" "$PS" "$CAKE_STYLE" "$PALETTE" "$PALETTE_SCOPE" "$HIDE_DECOR" "$CUSTOM_COLORS" "$KICKERS"
       if [[ -f "$LETTER_FILE" ]]; then cat "$LETTER_FILE"; fi
       if [[ -n "$sig_src" ]]; then cat "$sig_src"; fi
       if [[ -n "$photo_src" ]]; then cat "$photo_src"; fi
@@ -456,7 +458,7 @@ build_site() {
   B_CANDLES="$CANDLES" B_DOMAIN="$DOMAIN" B_VERSION="$VERSION" B_LETTER="$letter" B_PS="$PS" B_SIGNATURE_FILE="$sig_name" \
   B_SECRET="$SECRET" B_PHOTO_CAPTION="$PHOTO_CAPTION" B_PHOTO_HTML="$photo_html" \
   B_CAKE_STYLE="$CAKE_STYLE" B_PALETTE="$PALETTE" B_PALETTE_SCOPE="$PALETTE_SCOPE" \
-  B_HIDE_DECOR="$HIDE_DECOR" B_CUSTOM_COLORS="$CUSTOM_COLORS" \
+  B_HIDE_DECOR="$HIDE_DECOR" B_CUSTOM_COLORS="$CUSTOM_COLORS" B_KICKERS="$KICKERS" \
     perl -pe "$SUBST_PERL" "$SITE_SRC/index.html" > "$out/index.html"
 
   if [[ -f "$SITE_SRC/texts.json" ]]; then
@@ -470,7 +472,7 @@ build_site() {
     python3 -I -c "$EXTRAS_PY" extras "$out" "$VERSION" "$REPO_DIR/extras" \
     || die "Could not add the page extras (countdown, music, slideshow)."
 
-  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|HIDE_DECOR|CUSTOM_COLORS|PHOTO|LANG|T_[A-Z0-9_]+)__' "$out/index.html"; then
+  if grep -qE '__(HER_NAME|YOUR_NAME|MESSAGE|CANDLES|DOMAIN|VERSION|LETTER|PS_HIDDEN|PS|SIGNATURE|SECRET|CAKE_STYLE|PALETTE_SCOPE|PALETTE|HIDE_DECOR|CUSTOM_COLORS|KICKERS|PHOTO|LANG|T_[A-Z0-9_]+)__' "$out/index.html"; then
     die "Placeholder left in index.html after substitution: $(grep -oE '__[A-Z0-9_]+__' "$out/index.html" | sort -u | tr '\n' ' ')"
   fi
 
