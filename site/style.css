@@ -142,6 +142,12 @@ body::before {
   color: var(--ink-soft);
 }
 
+/* The lines above the headings are off unless KICKERS=on. The hint under the
+   envelope stays: without it nobody knows to tap. */
+[data-kickers="off"] .kicker:not(.env-hint) {
+  display: none;
+}
+
 .title {
   margin: 0.9rem 0 0.75rem;
   font-style: italic;

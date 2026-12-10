@@ -186,6 +186,8 @@ async function finalChecks(page, problems, label) {
     const greet = (await page.textContent('#greeting')).trim();
     const hellos = [TX.greeting_morning, TX.greeting_day, TX.greeting_evening].map(reEsc).join('|');
     check(new RegExp(`^(${hellos}) ${reEsc(TX.greeting_suffix)}$`).test(greet), `greeting "${greet}"`);
+    const kickers = await page.getAttribute('html', 'data-kickers');
+    check((await page.isVisible('#greeting')) === (kickers !== 'off'), `greeting line ${kickers === 'off' ? 'hidden' : 'shown'} (KICKERS=${kickers})`);
     const status0 = (await page.textContent('#status')).trim();
     check(status0 === TX.status_start, `status "${status0}"`);
 

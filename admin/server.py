@@ -2323,6 +2323,8 @@ def texts_card(c, did):
     <label>Sprache der Seite
       <select name="PAGE_LANG">{langs}</select>
     </label>
+    <label class="check full"><input type="checkbox" name="KICKERS" value="on"{chk(cfg.get("KICKERS") == "on")}>
+      Kleine Zeilen über den Überschriften anzeigen <span class="muted">(Begrüssung über der Torte, „Zum Geburtstag“, „Ein Wunsch“)</span></label>
     {''.join(fieldsets)}
     <div class="full actions-row">
       <button class="primary" name="action" value="save">Speichern &amp; veröffentlichen</button>
@@ -3184,6 +3186,7 @@ class Handler(BaseHTTPRequestHandler):
         lang = form.get("PAGE_LANG")
         if lang not in spec["languages"]:
             lang = spec["languages"][0]
+        kickers = "on" if form.get("KICKERS") == "on" else "off"
         action = form.get("action") or "save"
         over = {}
         if action != "reset":
@@ -3193,7 +3196,7 @@ class Handler(BaseHTTPRequestHandler):
                     over[t["id"]] = val
         data = json.dumps(over, ensure_ascii=False, indent=1) + "\n"
         if action == "preview":
-            ok, out = build_preview(did, overrides={"PAGE_LANG": lang}, texts=over)
+            ok, out = build_preview(did, overrides={"PAGE_LANG": lang, "KICKERS": kickers}, texts=over)
             if not ok:
                 return self.send(HTTPStatus.INTERNAL_SERVER_ERROR, preview_error_page(did, out))
             return self.redirect(f"/admin/preview/{did}/")
@@ -3204,7 +3207,7 @@ class Handler(BaseHTTPRequestHandler):
                 write_atomic(path, data)
             elif os.path.exists(path):
                 os.unlink(path)
-            write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"PAGE_LANG": lang}))
+            write_atomic(SITE_ENV, update_env(read_text(SITE_ENV), {"PAGE_LANG": lang, "KICKERS": kickers}))
         ok, out = change_and_publish(mutate, note="Seitentexte zurückgesetzt" if action == "reset" else "Seitentexte geändert")
         self.report(sess, ok, out, "Seitentexte zurückgesetzt." if action == "reset" else
                     f"Seitentexte gespeichert ({len(over)} geändert).")

@@ -27,7 +27,8 @@ Die Link-Vorschau stammt aus WhatsApp; Name und Domain sind unkenntlich gemacht.
 |:---:|:---:|:---:|
 | <img src="docs/screens/4-brief.png" width="200" alt="Brief: Alles Gute, Alex!, Nachricht, Brieftext, Unterschrift"> | <img src="docs/screens/5-wunsch.png" width="200" alt="Was wünschst du dir? Eingabefeld und brennende Kerze"> | <img src="docs/screens/6-wunsch-aus.png" width="200" alt="Gelöschte Kerze, Möge er in Erfüllung gehen."> |
 
-Die Begrüssung über der Torte richtet sich nach der Uhrzeit auf dem Handy (hier: Abend).
+Die Screenshots zeigen die kleinen Zeilen über den Überschriften, z. B. die Begrüssung nach Uhrzeit
+(hier: Abend). Sie sind standardmässig aus und lassen sich unter *Texte → Seitentexte* einschalten.
 
 **Das Wichtigste in Kürze**
 
@@ -177,6 +178,8 @@ und unter „Details“ steht, woran es lag.
   Begrüssung je nach Tageszeit (Gerätezeit: 5–11 Uhr Morgen, 11–17 Uhr Tag, sonst Abend), die Hinweise unter der Torte, der Umschlag, die Wunsch-Kerze
   usw. Ein leeres Feld heisst Standardtext (grau angezeigt). `{name}` wird zum Namen des Geburtstagskinds,
   `{from}` zu deinem. Die **Sprache** stellt alle Standardtexte auf Deutsch oder Englisch um.
+  Die kleinen Zeilen über den Überschriften (Begrüssung, „Zum Geburtstag“, „Ein Wunsch“) sind
+  aus; ein Häkchen im selben Formular schaltet sie ein.
   Jedes Design hat seine eigenen Texte. Mit *Vorschau* siehst du die Änderung, bevor sie live geht.
 
 ### Fotos, Unterschrift, Musik
@@ -291,6 +294,7 @@ Ausser `NPM_IP` lässt sich alles in der Konsole ändern.
 | `PAGE_LANG` | Sprache der Seitentexte, `de` oder `en` |
 | `REVEAL_AT`, `REVEAL_TEXT`, `TIMEZONE` | Countdown, z. B. `2026-12-24T00:00+01:00` |
 | `MUSIC`, `PHOTO_AUTOPLAY` | `on`/`off` |
+| `KICKERS` | kleine Zeilen über den Überschriften (Begrüssung, „Zum Geburtstag“, „Ein Wunsch“), `on`/`off`, Standard `off` |
 | `NOTIFY`, `NOTIFY_URL` | Besuche erfassen (`on`/`off`), optionale ntfy-Adresse |
 
 Wer lieber im Terminal arbeitet: `nano /var/lib/birthday/site.env`, dann
