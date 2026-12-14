@@ -142,6 +142,12 @@ body::before {
   color: var(--ink-soft);
 }
 
+/* The lines above the headings are off unless KICKERS=on. The hint under the
+   envelope stays: without it nobody knows to tap. */
+[data-kickers="off"] .kicker:not(.env-hint) {
+  display: none;
+}
+
 .title {
   margin: 0.9rem 0 0.75rem;
   font-style: italic;
@@ -668,6 +674,12 @@ body::before {
 .wish-open:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* ---------- Wish candle ---------- */
+
+/* Off unless WISH=on: then the letter ends with "Nochmal anzünden". */
+[data-wish="off"] .wish-open,
+[data-wish="off"] .wish {
+  display: none !important;
+}
 
 .wish {
   position: fixed;
